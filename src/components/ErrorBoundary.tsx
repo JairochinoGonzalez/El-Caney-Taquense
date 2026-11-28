@@ -29,16 +29,31 @@ export class ErrorBoundary extends React.Component<
     if (this.state.hasError) {
       let friendlyMsg =
         'Ocurrió un error al sincronizar con la base de datos o procesar los datos.';
+      let detailPath = '';
       try {
         const parsed = JSON.parse(this.state.message);
         if (parsed?.error) {
           friendlyMsg = `Error de permisos o conexión (${parsed.operationType || 'operación'}): ${parsed.error}`;
+          if (parsed?.path) {
+            detailPath = String(parsed.path);
+          }
         }
       } catch {
         if (this.state.message) {
           friendlyMsg = this.state.message;
         }
       }
+
+      const handleHardRetry = () => {
+        if (typeof caches !== 'undefined') {
+          void caches
+            .keys()
+            .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+            .finally(() => window.location.reload());
+          return;
+        }
+        window.location.reload();
+      };
 
       return (
         <div className="min-h-screen bg-[#E2E8F0] flex items-center justify-center p-4">
@@ -50,10 +65,15 @@ export class ErrorBoundary extends React.Component<
               EL CANEY TAQUENSE — Aviso del Sistema
             </h2>
             <p className="text-sm text-slate-600 break-words">{friendlyMsg}</p>
+            {detailPath && (
+              <p className="text-xs text-slate-400 break-all">
+                Ruta: {detailPath}
+              </p>
+            )}
             <div className="flex flex-wrap justify-center gap-2.5 pt-2">
               <button
                 type="button"
-                onClick={() => window.location.reload()}
+                onClick={handleHardRetry}
                 className="min-h-[44px] px-4 py-2 rounded-xl bg-[#0F172A] text-white text-sm font-bold flex items-center gap-2"
               >
                 <RefreshCw className="w-4 h-4" />

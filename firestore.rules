@@ -63,20 +63,12 @@ service cloud.firestore {
       return isBootstrappedAdmin() || (isActiveStaff() && staffRole() == 'admin');
     }
 
-    function isTaquilla() {
-      return isAdmin() || (isActiveStaff() && staffRole() == 'taquilla');
-    }
-
-    function isCaja() {
-      return isAdmin() || (isActiveStaff() && staffRole() == 'caja');
-    }
-
     function isMesero() {
       return isAdmin() || (isActiveStaff() && staffRole() == 'mesero');
     }
 
     function isStationOperator() {
-      return isTaquilla() || isCaja();
+      return isAdmin() || (isActiveStaff() && staffRole() in ['taquilla', 'caja']);
     }
 
     function isAnyStaff() {
@@ -97,6 +89,16 @@ service cloud.firestore {
 
     function configAdminEmails() {
       return get(/databases/$(database)/documents/appConfig/main).data.adminEmails;
+    }
+
+    function hasValidStaffAccess(list) {
+      return isValidEmailList(list, 30)
+        && (list == configStaffEmails() || (list.hasAll(configAdminEmails()) && userEmailLower() in list));
+    }
+
+    function hasValidAdminAccess(list) {
+      return isValidEmailList(list, 10)
+        && (list == configAdminEmails() || list.hasAll(configAdminEmails()));
     }
 
     function configAllowsEmployeeEdit() {
@@ -135,15 +137,15 @@ service cloud.firestore {
         && data.keys().hasOnly(['id', 'name', 'presentation', 'photoUrl', 'category', 'unitType', 'caseSize', 'priceUnitUsd', 'priceCaseUsd', 'costUnitUsd', 'costCaseUsd', 'stockUnits', 'lowStockThreshold', 'staffEmails', 'createdAt', 'updatedAt'])
         && isValidId(data.id)
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
-        && (!('presentation' in data) || (data.presentation is string && data.presentation.size() <= 120))
-        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 350000))
+        && (!('presentation' in data) || data.presentation == null || (data.presentation is string && data.presentation.size() <= 120))
+        && (!('photoUrl' in data) || data.photoUrl == null || (data.photoUrl is string && data.photoUrl.size() <= 350000))
         && data.category in ['cervezas', 'licores', 'refrescos', 'hielo_otros']
         && data.unitType in ['case_36', 'pack', 'unit']
         && data.caseSize is number && data.caseSize >= 1 && data.caseSize <= 100
         && data.priceUnitUsd is number && data.priceUnitUsd >= 0 && data.priceUnitUsd <= 50000
-        && (!('priceCaseUsd' in data) || (data.priceCaseUsd is number && data.priceCaseUsd >= 0 && data.priceCaseUsd <= 100000))
+        && (!('priceCaseUsd' in data) || data.priceCaseUsd == null || (data.priceCaseUsd is number && data.priceCaseUsd >= 0 && data.priceCaseUsd <= 100000))
         && data.costUnitUsd is number && data.costUnitUsd >= 0 && data.costUnitUsd <= 50000
-        && (!('costCaseUsd' in data) || (data.costCaseUsd is number && data.costCaseUsd >= 0 && data.costCaseUsd <= 100000))
+        && (!('costCaseUsd' in data) || data.costCaseUsd == null || (data.costCaseUsd is number && data.costCaseUsd >= 0 && data.costCaseUsd <= 100000))
         && data.stockUnits is number && data.stockUnits >= 0 && data.stockUnits <= 1000000
         && data.lowStockThreshold is number && data.lowStockThreshold >= 0 && data.lowStockThreshold <= 100000
         && isValidEmailList(data.staffEmails, 30)
@@ -182,7 +184,7 @@ service cloud.firestore {
         && isValidId(data.eventId)
         && data.timestamp is string && data.timestamp.size() >= 8 && data.timestamp.size() <= 40
         && data.kind in ['barra', 'taquilla']
-        && data.items is list && data.items.size() >= 1 && data.items.size() <= 40 && data.items[0] is map
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 60 && data.items[0] is map
         && data.totalUsd is number && data.totalUsd >= 0 && data.totalUsd <= 500000
         && data.totalBs is number && data.totalBs >= 0 && data.totalBs <= 500000000
         && data.bcvRateAtSale is number && data.bcvRateAtSale >= 0
@@ -190,16 +192,16 @@ service cloud.firestore {
         && data.bufferBsAtSale is number && data.bufferBsAtSale >= 0
         && data.paymentMethod in ['efectivo_usd', 'zelle', 'pago_movil', 'tarjeta', 'mixto']
         && data.paymentBreakdown is map
-        && (!('amountReceivedUsd' in data) || data.amountReceivedUsd is number)
-        && (!('amountReceivedBs' in data) || data.amountReceivedBs is number)
-        && (!('changeGivenUsd' in data) || data.changeGivenUsd is number)
-        && (!('changeGivenBs' in data) || data.changeGivenBs is number)
-        && (!('changeNote' in data) || (data.changeNote is string && data.changeNote.size() <= 200))
+        && (!('amountReceivedUsd' in data) || data.amountReceivedUsd == null || data.amountReceivedUsd is number)
+        && (!('amountReceivedBs' in data) || data.amountReceivedBs == null || data.amountReceivedBs is number)
+        && (!('changeGivenUsd' in data) || data.changeGivenUsd == null || data.changeGivenUsd is number)
+        && (!('changeGivenBs' in data) || data.changeGivenBs == null || data.changeGivenBs is number)
+        && (!('changeNote' in data) || data.changeNote == null || (data.changeNote is string && data.changeNote.size() <= 200))
         && data.status in ['active', 'suspended']
-        && (!('suspendReason' in data) || (data.suspendReason is string && data.suspendReason.size() <= 300))
-        && (!('suspendedAt' in data) || (data.suspendedAt is string && data.suspendedAt.size() <= 40))
-        && (!('suspendedByRole' in data) || (data.suspendedByRole is string && data.suspendedByRole.size() <= 40))
-        && (!('cashierNote' in data) || (data.cashierNote is string && data.cashierNote.size() <= 200))
+        && (!('suspendReason' in data) || data.suspendReason == null || (data.suspendReason is string && data.suspendReason.size() <= 300))
+        && (!('suspendedAt' in data) || data.suspendedAt == null || (data.suspendedAt is string && data.suspendedAt.size() <= 40))
+        && (!('suspendedByRole' in data) || data.suspendedByRole == null || (data.suspendedByRole is string && data.suspendedByRole.size() <= 40))
+        && (!('cashierNote' in data) || data.cashierNote == null || (data.cashierNote is string && data.cashierNote.size() <= 200))
         && isValidEmailList(data.staffEmails, 30)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -399,7 +401,7 @@ service cloud.firestore {
         && incoming().id == productId
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && (isAdmin() || (isStationOperator() && incoming().staffEmails == configStaffEmails()));
+        && (isAdmin() || (isStationOperator() && hasValidStaffAccess(incoming().staffEmails)));
       allow update: if isValidId(productId)
         && isValidProduct(incoming())
         && incoming().id == existing().id
@@ -423,7 +425,7 @@ service cloud.firestore {
         && incoming().id == eventId
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && (isAdmin() || (isStationOperator() && incoming().staffEmails == configStaffEmails()));
+        && (isAdmin() || (isStationOperator() && hasValidStaffAccess(incoming().staffEmails)));
       allow update: if isValidId(eventId)
         && isValidEvent(incoming())
         && incoming().id == existing().id
@@ -452,7 +454,7 @@ service cloud.firestore {
         )
         && (
           isAdmin() ||
-          (isStationOperator() && incoming().kind in ['taquilla', 'barra'] && incoming().staffEmails == configStaffEmails())
+          (isStationOperator() && incoming().kind in ['taquilla', 'barra'] && hasValidStaffAccess(incoming().staffEmails))
         );
       allow update: if isValidId(saleId)
         && isValidSale(incoming())
@@ -490,7 +492,7 @@ service cloud.firestore {
         )
         && (
           isAdmin() ||
-          (isMesero() && incoming().waiterEmail == userEmailLower() && incoming().staffEmails == configStaffEmails())
+          (isMesero() && incoming().waiterEmail == userEmailLower() && hasValidStaffAccess(incoming().staffEmails))
         );
       allow update: if isValidId(orderId)
         && isValidTableOrder(incoming())
@@ -533,7 +535,7 @@ service cloud.firestore {
           exists(/databases/$(database)/documents/events/$(incoming().eventId)) ||
           existsAfter(/databases/$(database)/documents/events/$(incoming().eventId))
         )
-        && (isAdmin() || (isStationOperator() && incoming().staffEmails == configStaffEmails()));
+        && (isAdmin() || (isStationOperator() && hasValidStaffAccess(incoming().staffEmails)));
       allow update, delete: if isValidId(courtesyId) && isAdmin();
     }
 
@@ -549,7 +551,7 @@ service cloud.firestore {
           exists(/databases/$(database)/documents/events/$(incoming().eventId)) ||
           existsAfter(/databases/$(database)/documents/events/$(incoming().eventId))
         )
-        && (isAdmin() || (isStationOperator() && incoming().staffEmails == configStaffEmails()));
+        && (isAdmin() || (isStationOperator() && hasValidStaffAccess(incoming().staffEmails)));
       allow update, delete: if isValidId(shiftId) && isAdmin();
     }
 
@@ -584,8 +586,8 @@ service cloud.firestore {
           isAdmin() ||
           (
             isStationOperator()
-            && incoming().adminEmails == configAdminEmails()
-            && (!('staffEmails' in incoming()) || incoming().staffEmails == configStaffEmails())
+            && hasValidAdminAccess(incoming().adminEmails)
+            && (!('staffEmails' in incoming()) || hasValidStaffAccess(incoming().staffEmails))
           )
         );
       allow update: if isValidId(restockId)
@@ -616,8 +618,8 @@ service cloud.firestore {
             isAdmin() ||
             (
               isStationOperator()
-              && incoming().adminEmails == configAdminEmails()
-              && incoming().staffEmails == configStaffEmails()
+              && hasValidAdminAccess(incoming().adminEmails)
+              && hasValidStaffAccess(incoming().staffEmails)
             )
           );
         allow update: if isValidId(restockId) && isValidId(chunkId)
@@ -651,8 +653,8 @@ service cloud.firestore {
           (
             isAnyStaff()
             && incoming().recordedByEmail == userEmailLower()
-            && incoming().staffEmails == configStaffEmails()
-            && incoming().adminEmails == configAdminEmails()
+            && hasValidStaffAccess(incoming().staffEmails)
+            && hasValidAdminAccess(incoming().adminEmails)
           )
         );
       allow update: if isValidId(shrinkageId)

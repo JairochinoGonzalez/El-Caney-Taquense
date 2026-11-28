@@ -1173,8 +1173,8 @@ export const NightOpsPanel: React.FC<NightOpsPanelProps> = ({
       )}
 
       {/* Active Fiesta Command Header (Dollar primary + Bs miniature) */}
-      <div className="bg-white border border-[#CBD5E1] shadow-xs rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-        <div>
+      <div className="bg-white border border-[#CBD5E1] shadow-xs rounded-2xl p-5 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+        <div className="min-w-0 flex-1">
           <div className="text-xs font-bold uppercase tracking-wider text-[#059669]">
             {role === 'mesero'
               ? `Estación Mesero · ${userName}`
@@ -1182,10 +1182,10 @@ export const NightOpsPanel: React.FC<NightOpsPanelProps> = ({
                 ? 'Evento Interno Encendido · Taquilla y Facturación Barra'
                 : `Evento Privado Encendido · ${activeParty.eventSubType || 'Alquiler Completo'}`}
           </div>
-          <h2 className="font-display font-bold text-2xl text-[#0F172A] mt-0.5">
+          <h2 className="font-display font-bold text-2xl text-[#0F172A] mt-0.5 break-words">
             {activeParty.name}
           </h2>
-          <div className="flex flex-wrap items-center gap-4 text-sm text-slate-600 mt-1.5 tabular-nums">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-slate-600 mt-1.5 tabular-nums">
             <span>
               Apertura:{' '}
               <strong className="tabular-nums text-[#0F172A]">
@@ -1237,7 +1237,7 @@ export const NightOpsPanel: React.FC<NightOpsPanelProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setShowShrinkageModal(true)}

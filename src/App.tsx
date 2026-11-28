@@ -1451,6 +1451,47 @@ function MainApp() {
   };
 
   // --- POS & Audit Handlers ---
+  const resolveLatestStaffEmails = async (): Promise<string[]> => {
+    const normalizedCurrent = Array.from(
+      new Set(
+        [...staffEmails, ...adminEmails, primaryAdminEmail, userEmail]
+          .map((e) => String(e || '').trim().toLowerCase())
+          .filter((e) => e.includes('@'))
+      )
+    ).slice(0, 30);
+
+    try {
+      const cfgSnap = await getDoc(doc(db, 'appConfig', 'main'));
+      if (cfgSnap.exists()) {
+        const d = cfgSnap.data();
+        if (Array.isArray(d.staffEmails) && d.staffEmails.length > 0) {
+          const fromServer = d.staffEmails
+            .map((e: unknown) => String(e || '').trim().toLowerCase())
+            .filter((e: string) => e.includes('@'));
+          if (fromServer.length > 0) {
+            setStaffEmails(fromServer);
+            if (Array.isArray(d.adminEmails) && d.adminEmails.length > 0) {
+              setAdminEmails(d.adminEmails);
+            }
+            return fromServer.slice(0, 30);
+          }
+        }
+      }
+    } catch {
+      // Fallback to local reactive staffEmails if offline/transient error
+    }
+
+    return normalizedCurrent.length > 0
+      ? normalizedCurrent
+      : [BOOTSTRAP_ADMIN_EMAIL];
+  };
+
+  const toSafeNumber = (val: unknown, fallback = 0): number =>
+    typeof val === 'number' && Number.isFinite(val) ? val : fallback;
+
+  const toOptionalSafeNumber = (val: unknown): number | undefined =>
+    typeof val === 'number' && Number.isFinite(val) ? val : undefined;
+
   const handleRecordSale = async (params: {
     kind: 'barra' | 'taquilla';
     items: SaleLineItem[];
@@ -1462,32 +1503,42 @@ function MainApp() {
     changeGivenBs?: number;
     changeNote?: string;
   }) => {
-    if (!activeParty) return;
+    if (!activeParty || params.items.length === 0) return;
 
-    const totalUsd = params.items.reduce((sum, i) => sum + i.subtotalUsd, 0);
-    const totalBs = totalUsd * effectiveRate;
+    const totalUsd = Math.max(
+      0,
+      toSafeNumber(
+        params.items.reduce((sum, i) => sum + toSafeNumber(i.subtotalUsd), 0),
+        0
+      )
+    );
+    const safeEffectiveRate = Math.max(0, toSafeNumber(effectiveRate, 0));
+    const safeOfficialRate = Math.max(0, toSafeNumber(bcvState.officialRate, 0));
+    const safeBufferBs = Math.max(0, toSafeNumber(exchangeBufferBs, 0));
+    const totalBs = Math.max(0, toSafeNumber(totalUsd * safeEffectiveRate, 0));
     const saleId = `sale-${Date.now()}`;
+    const latestStaffEmails = await resolveLatestStaffEmails();
 
     const salePayload = stripUndefined({
       id: saleId,
       eventId: activeParty.id,
       timestamp: new Date().toISOString(),
       kind: params.kind,
-      items: params.items,
+      items: params.items.slice(0, 60),
       totalUsd,
       totalBs,
-      bcvRateAtSale: bcvState.officialRate,
-      effectiveRateAtSale: effectiveRate,
-      bufferBsAtSale: exchangeBufferBs,
+      bcvRateAtSale: safeOfficialRate,
+      effectiveRateAtSale: safeEffectiveRate,
+      bufferBsAtSale: safeBufferBs,
       paymentMethod: params.paymentMethod,
       paymentBreakdown: stripUndefined({ ...params.paymentBreakdown }),
-      amountReceivedUsd: params.amountReceivedUsd,
-      amountReceivedBs: params.amountReceivedBs,
-      changeGivenUsd: params.changeGivenUsd,
-      changeGivenBs: params.changeGivenBs,
-      changeNote: params.changeNote,
+      amountReceivedUsd: toOptionalSafeNumber(params.amountReceivedUsd),
+      amountReceivedBs: toOptionalSafeNumber(params.amountReceivedBs),
+      changeGivenUsd: toOptionalSafeNumber(params.changeGivenUsd),
+      changeGivenBs: toOptionalSafeNumber(params.changeGivenBs),
+      changeNote: params.changeNote?.trim().slice(0, 200) || undefined,
       status: 'active',
-      staffEmails,
+      staffEmails: latestStaffEmails,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -1500,10 +1551,10 @@ function MainApp() {
         for (const p of products) {
           const deducted = params.items
             .filter((i) => i.productId === p.id)
-            .reduce((sum, i) => sum + i.unitsDeducted, 0);
+            .reduce((sum, i) => sum + toSafeNumber(i.unitsDeducted), 0);
           if (deducted > 0) {
             batch.update(doc(db, 'products', p.id), {
-              stockUnits: Math.max(0, p.stockUnits - deducted),
+              stockUnits: Math.max(0, toSafeNumber(p.stockUnits) - deducted),
               updatedAt: serverTimestamp(),
             });
           }
@@ -1556,6 +1607,7 @@ function MainApp() {
     }
 
     const orderId = `mesa-${Date.now()}`;
+    const latestStaffEmails = await resolveLatestStaffEmails();
     try {
       await setDoc(
         doc(db, 'tableOrders', orderId),
@@ -1571,7 +1623,7 @@ function MainApp() {
           status: 'open',
           openedAt: new Date().toISOString(),
           notes: params.notes?.trim() || undefined,
-          staffEmails,
+          staffEmails: latestStaffEmails,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         })
@@ -1611,10 +1663,20 @@ function MainApp() {
       return;
     }
 
-    const totalUsd = target.items.reduce((sum, i) => sum + i.subtotalUsd, 0);
-    const totalBs = totalUsd * effectiveRate;
+    const totalUsd = Math.max(
+      0,
+      toSafeNumber(
+        target.items.reduce((sum, i) => sum + toSafeNumber(i.subtotalUsd), 0),
+        0
+      )
+    );
+    const safeEffectiveRate = Math.max(0, toSafeNumber(effectiveRate, 0));
+    const safeOfficialRate = Math.max(0, toSafeNumber(bcvState.officialRate, 0));
+    const safeBufferBs = Math.max(0, toSafeNumber(exchangeBufferBs, 0));
+    const totalBs = Math.max(0, toSafeNumber(totalUsd * safeEffectiveRate, 0));
     const saleId = `sale-${Date.now()}`;
     const closedAt = new Date().toISOString();
+    const latestStaffEmails = await resolveLatestStaffEmails();
 
     const mesaLabel = `Mesa: ${target.tableName} (${target.waiterName})`;
     const combinedNote = [mesaLabel, params.changeNote?.trim()]
@@ -1627,22 +1689,22 @@ function MainApp() {
       eventId: activeParty.id,
       timestamp: closedAt,
       kind: 'barra',
-      items: target.items,
+      items: target.items.slice(0, 60),
       totalUsd,
       totalBs,
-      bcvRateAtSale: bcvState.officialRate,
-      effectiveRateAtSale: effectiveRate,
-      bufferBsAtSale: exchangeBufferBs,
+      bcvRateAtSale: safeOfficialRate,
+      effectiveRateAtSale: safeEffectiveRate,
+      bufferBsAtSale: safeBufferBs,
       paymentMethod: params.paymentMethod,
       paymentBreakdown: stripUndefined({ ...params.paymentBreakdown }),
-      amountReceivedUsd: params.amountReceivedUsd,
-      amountReceivedBs: params.amountReceivedBs,
-      changeGivenUsd: params.changeGivenUsd,
-      changeGivenBs: params.changeGivenBs,
+      amountReceivedUsd: toOptionalSafeNumber(params.amountReceivedUsd),
+      amountReceivedBs: toOptionalSafeNumber(params.amountReceivedBs),
+      changeGivenUsd: toOptionalSafeNumber(params.changeGivenUsd),
+      changeGivenBs: toOptionalSafeNumber(params.changeGivenBs),
       changeNote: combinedNote || undefined,
       cashierNote: mesaLabel.slice(0, 200),
       status: 'active',
-      staffEmails,
+      staffEmails: latestStaffEmails,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -1662,10 +1724,10 @@ function MainApp() {
       for (const p of products) {
         const deducted = target.items
           .filter((i) => i.productId === p.id)
-          .reduce((sum, i) => sum + i.unitsDeducted, 0);
+          .reduce((sum, i) => sum + toSafeNumber(i.unitsDeducted), 0);
         if (deducted > 0) {
           batch.update(doc(db, 'products', p.id), {
-            stockUnits: Math.max(0, p.stockUnits - deducted),
+            stockUnits: Math.max(0, toSafeNumber(p.stockUnits) - deducted),
             updatedAt: serverTimestamp(),
           });
         }
