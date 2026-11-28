@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertOctagon,
   AlertTriangle,
@@ -245,10 +245,18 @@ export const NightOpsPanel: React.FC<NightOpsPanelProps> = ({
   const [taquillaSharedUsd2, setTaquillaSharedUsd2] = useState<string>('0.00');
   const [taquillaLastEdited, setTaquillaLastEdited] = useState<1 | 2>(1);
 
-  // Active Operational Station View (Admin switches between Taquilla & Barra; Taquilla & Caja are locked)
-  const [activeStation, setActiveStation] = useState<'taquilla' | 'barra'>(
-    'taquilla'
+  // Active Operational Station View (Admin, Taquilla & Caja can choose and switch between Taquilla & Barra)
+  const [activeStation, setActiveStation] = useState<'taquilla' | 'barra' | null>(
+    () => (role === 'taquilla' || role === 'caja' ? null : 'taquilla')
   );
+
+  useEffect(() => {
+    if (role === 'taquilla' || role === 'caja') {
+      setActiveStation(null);
+    } else if (role === 'admin') {
+      setActiveStation((prev) => prev ?? 'taquilla');
+    }
+  }, [role]);
   // Inside Caja/Barra: toggle between POS catalog/cart and dedicated Mesas section
   const [barraSubView, setBarraSubView] = useState<'pos' | 'mesas'>('pos');
 
@@ -515,16 +523,12 @@ export const NightOpsPanel: React.FC<NightOpsPanelProps> = ({
   }
 
   const isInternalParty = activeParty.type === 'fiesta';
-  const effectiveStation: 'taquilla' | 'barra' | 'mesero' =
+  const effectiveStation: 'taquilla' | 'barra' | 'mesero' | null =
     role === 'mesero'
       ? 'mesero'
-      : role === 'taquilla'
-        ? 'taquilla'
-        : role === 'caja'
-          ? 'barra'
-          : isInternalParty
-            ? activeStation
-            : 'barra';
+      : isInternalParty
+        ? activeStation
+        : 'barra';
 
   const getAvailableStockForCart = (productId: string, baseStock: number) => {
     const reserved = reservedUnitsByProduct.get(productId) || 0;
@@ -1256,110 +1260,209 @@ export const NightOpsPanel: React.FC<NightOpsPanelProps> = ({
         </div>
       </div>
 
-      {/* Station Selector: Only Admin switches stations; Taquilla & Caja see ONLY their assigned station */}
-      {role === 'admin' ? (
+      {/* Station Selector: Admin, Taquilla & Caja share the exact same operational view and can choose which station to use */}
+      {role !== 'mesero' ? (
         isInternalParty ? (
-          <div className="bg-white border border-[#CBD5E1] shadow-xs rounded-2xl p-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => setActiveStation('taquilla')}
-              className={`min-h-[60px] px-4 py-3 rounded-xl border text-left flex items-center justify-between gap-3 transition-all ${
-                effectiveStation === 'taquilla'
-                  ? 'bg-[#0F172A] text-white border-[#0F172A] shadow-sm'
-                  : 'bg-slate-50 text-[#0F172A] border-[#CBD5E1] hover:bg-slate-100'
-              }`}
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <div
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                    effectiveStation === 'taquilla'
-                      ? 'bg-[#10B981] text-white'
-                      : 'bg-[#ECFDF5] text-[#059669] border border-[#10B981]/30'
-                  }`}
-                >
-                  <Ticket className="w-5 h-5" />
+          effectiveStation === null ? (
+            <div className="bg-white border border-[#CBD5E1] shadow-xs rounded-2xl p-5 sm:p-7 space-y-5">
+              <div className="text-center max-w-xl mx-auto space-y-1.5">
+                <div className="text-xs font-bold uppercase tracking-wider text-[#1D4ED8]">
+                  Estación Operativa · El Caney Taquense
                 </div>
-                <div className="min-w-0">
-                  <div className="font-display font-bold text-sm sm:text-base truncate">
-                    1. Taquilla (Entradas)
-                  </div>
-                  <div
-                    className={`text-xs truncate ${
-                      effectiveStation === 'taquilla'
-                        ? 'text-slate-300'
-                        : 'text-slate-500'
-                    }`}
-                  >
-                    Cobro de entradas y aforo
-                  </div>
-                </div>
+                <h3 className="font-display font-bold text-xl sm:text-2xl text-[#0F172A]">
+                  ¿Qué estación vas a usar ahora?
+                </h3>
+                <p className="text-sm text-slate-600">
+                  Elige entre <strong>Taquilla (Entradas)</strong> o{' '}
+                  <strong>Barra y Licores</strong> para comenzar. Podrás cambiar
+                  de estación en cualquier momento.
+                </p>
               </div>
-              <div className="text-right tabular-nums shrink-0">
-                <div className="font-extrabold text-sm sm:text-base">
-                  {formatUsd(taquillaTotalUsd)}
-                </div>
-                <div
-                  className={`text-[11px] ${
-                    effectiveStation === 'taquilla'
-                      ? 'text-emerald-300'
-                      : 'text-slate-500'
-                  }`}
-                >
-                  {confirmedAttendees} pers.
-                </div>
-              </div>
-            </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveStation('barra')}
-              className={`min-h-[60px] px-4 py-3 rounded-xl border text-left flex items-center justify-between gap-3 transition-all ${
-                effectiveStation === 'barra'
-                  ? 'bg-[#0F172A] text-white border-[#0F172A] shadow-sm'
-                  : 'bg-slate-50 text-[#0F172A] border-[#CBD5E1] hover:bg-slate-100'
-              }`}
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <div
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                    effectiveStation === 'barra'
-                      ? 'bg-[#1D4ED8] text-white'
-                      : 'bg-blue-50 text-[#1D4ED8] border border-blue-200'
-                  }`}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <button
+                  type="button"
+                  onClick={() => setActiveStation('taquilla')}
+                  className="group text-left bg-[#F8FAFC] hover:bg-[#ECFDF5] border-2 border-[#CBD5E1] hover:border-[#10B981] rounded-2xl p-5 sm:p-6 transition-all flex flex-col justify-between gap-5 shadow-xs"
                 >
-                  <Beer className="w-5 h-5" />
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="w-12 h-12 rounded-2xl bg-[#ECFDF5] group-hover:bg-[#10B981] text-[#059669] group-hover:text-white border border-[#10B981]/30 flex items-center justify-center shrink-0 transition-colors">
+                      <Ticket className="w-6 h-6" />
+                    </div>
+                    <div className="text-right tabular-nums">
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                        Recaudado
+                      </div>
+                      <div className="font-extrabold text-lg text-[#0F172A]">
+                        {formatUsd(taquillaTotalUsd)}
+                      </div>
+                      <div className="text-xs font-semibold text-[#059669]">
+                        {confirmedAttendees} personas
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="font-display font-bold text-lg text-[#0F172A]">
+                      1. Taquilla (Entradas)
+                    </div>
+                    <p className="text-xs sm:text-sm text-slate-600">
+                      Cobro de entradas en puerta, control de aforo y registro de
+                      pagos en dólares o bolívares.
+                    </p>
+                  </div>
+
+                  <div className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0F172A] group-hover:bg-[#059669] text-white font-display font-bold text-sm flex items-center justify-center transition-colors">
+                    Usar Taquilla (Entradas)
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveStation('barra')}
+                  className="group text-left bg-[#F8FAFC] hover:bg-blue-50/70 border-2 border-[#CBD5E1] hover:border-[#1D4ED8] rounded-2xl p-5 sm:p-6 transition-all flex flex-col justify-between gap-5 shadow-xs"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="w-12 h-12 rounded-2xl bg-blue-50 group-hover:bg-[#1D4ED8] text-[#1D4ED8] group-hover:text-white border border-blue-200 flex items-center justify-center shrink-0 transition-colors">
+                      <Beer className="w-6 h-6" />
+                    </div>
+                    <div className="text-right tabular-nums">
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                        Facturado
+                      </div>
+                      <div className="font-extrabold text-lg text-[#0F172A]">
+                        {formatUsd(barraTotalUsd)}
+                      </div>
+                      <div className="text-xs font-semibold text-[#1D4ED8]">
+                        {activeBarraSales.length} facturas
+                        {pendingTableOrders.length > 0 && (
+                          <span className="ml-1.5 text-[#D97706]">
+                            · {pendingTableOrders.length} mesa(s)
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="font-display font-bold text-lg text-[#0F172A]">
+                      2. Barra y Licores (Caja)
+                    </div>
+                    <p className="text-xs sm:text-sm text-slate-600">
+                      Venta de bebidas y cajas, cobro de mesas abiertas por
+                      meseros y registro de cortesías.
+                    </p>
+                  </div>
+
+                  <div className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0F172A] group-hover:bg-[#1D4ED8] text-white font-display font-bold text-sm flex items-center justify-center transition-colors">
+                    Usar Barra y Licores
+                  </div>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="bg-white border border-[#CBD5E1] shadow-xs rounded-2xl p-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveStation('taquilla')}
+                className={`min-h-[60px] px-4 py-3 rounded-xl border text-left flex items-center justify-between gap-3 transition-all ${
+                  effectiveStation === 'taquilla'
+                    ? 'bg-[#0F172A] text-white border-[#0F172A] shadow-sm'
+                    : 'bg-slate-50 text-[#0F172A] border-[#CBD5E1] hover:bg-slate-100'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                      effectiveStation === 'taquilla'
+                        ? 'bg-[#10B981] text-white'
+                        : 'bg-[#ECFDF5] text-[#059669] border border-[#10B981]/30'
+                    }`}
+                  >
+                    <Ticket className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="font-display font-bold text-sm sm:text-base truncate">
+                      1. Taquilla (Entradas)
+                    </div>
+                    <div
+                      className={`text-xs truncate ${
+                        effectiveStation === 'taquilla'
+                          ? 'text-slate-300'
+                          : 'text-slate-500'
+                      }`}
+                    >
+                      Cobro de entradas y aforo
+                    </div>
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <div className="font-display font-bold text-sm sm:text-base truncate">
-                    2. Barra y Licores
+                <div className="text-right tabular-nums shrink-0">
+                  <div className="font-extrabold text-sm sm:text-base">
+                    {formatUsd(taquillaTotalUsd)}
                   </div>
                   <div
-                    className={`text-xs truncate ${
-                      effectiveStation === 'barra'
-                        ? 'text-slate-300'
+                    className={`text-[11px] ${
+                      effectiveStation === 'taquilla'
+                        ? 'text-emerald-300'
                         : 'text-slate-500'
                     }`}
                   >
-                    Venta de bebidas, cajas y facturas
+                    {confirmedAttendees} pers.
                   </div>
                 </div>
-              </div>
-              <div className="text-right tabular-nums shrink-0">
-                <div className="font-extrabold text-sm sm:text-base">
-                  {formatUsd(barraTotalUsd)}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveStation('barra')}
+                className={`min-h-[60px] px-4 py-3 rounded-xl border text-left flex items-center justify-between gap-3 transition-all ${
+                  effectiveStation === 'barra'
+                    ? 'bg-[#0F172A] text-white border-[#0F172A] shadow-sm'
+                    : 'bg-slate-50 text-[#0F172A] border-[#CBD5E1] hover:bg-slate-100'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                      effectiveStation === 'barra'
+                        ? 'bg-[#1D4ED8] text-white'
+                        : 'bg-blue-50 text-[#1D4ED8] border border-blue-200'
+                    }`}
+                  >
+                    <Beer className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="font-display font-bold text-sm sm:text-base truncate">
+                      2. Barra y Licores
+                    </div>
+                    <div
+                      className={`text-xs truncate ${
+                        effectiveStation === 'barra'
+                          ? 'text-slate-300'
+                          : 'text-slate-500'
+                      }`}
+                    >
+                      Venta de bebidas, cajas y facturas
+                    </div>
+                  </div>
                 </div>
-                <div
-                  className={`text-[11px] ${
-                    effectiveStation === 'barra'
-                      ? 'text-blue-300'
-                      : 'text-slate-500'
-                  }`}
-                >
-                  {activeBarraSales.length} fact.
+                <div className="text-right tabular-nums shrink-0">
+                  <div className="font-extrabold text-sm sm:text-base">
+                    {formatUsd(barraTotalUsd)}
+                  </div>
+                  <div
+                    className={`text-[11px] ${
+                      effectiveStation === 'barra'
+                        ? 'text-blue-300'
+                        : 'text-slate-500'
+                    }`}
+                  >
+                    {activeBarraSales.length} fact.
+                  </div>
                 </div>
-              </div>
-            </button>
-          </div>
+              </button>
+            </div>
+          )
         ) : (
           <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-4 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
@@ -1371,22 +1474,12 @@ export const NightOpsPanel: React.FC<NightOpsPanelProps> = ({
                   Evento Privado · {activeParty.eventSubType || 'Alquiler Completo'}
                 </div>
                 <div className="text-xs text-indigo-800">
-                  Organiza: {activeParty.organizer || activeParty.clientName || 'Particular'} · Local alquilado completo sin control de taquilla (vista exclusiva de Barra y Licores).
+                  Organiza: {activeParty.organizer || activeParty.clientName || 'Particular'} · Local alquilado completo sin control de taquilla (vista de Barra y Licores).
                 </div>
               </div>
             </div>
           </div>
         )
-      ) : role === 'taquilla' && !isInternalParty ? (
-        <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-6 text-center space-y-2">
-          <Lock className="w-7 h-7 text-indigo-700 mx-auto" />
-          <h3 className="font-display font-bold text-base text-indigo-950">
-            Evento Privado Sin Taquilla ({activeParty.eventSubType || 'Alquiler Completo'})
-          </h3>
-          <p className="text-xs text-indigo-800 max-w-md mx-auto">
-            Este evento es un alquiler privado y no cobra entradas en taquilla. Tu estación de Taquilla permanecerá en espera mientras opera la Barra.
-          </p>
-        </div>
       ) : null}
 
       {/* ===================================================================== */}

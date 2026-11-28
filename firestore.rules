@@ -452,8 +452,7 @@ service cloud.firestore {
         )
         && (
           isAdmin() ||
-          (isTaquilla() && incoming().kind == 'taquilla' && incoming().staffEmails == configStaffEmails()) ||
-          (isCaja() && incoming().kind == 'barra' && incoming().staffEmails == configStaffEmails())
+          (isStationOperator() && incoming().kind in ['taquilla', 'barra'] && incoming().staffEmails == configStaffEmails())
         );
       allow update: if isValidId(saleId)
         && isValidSale(incoming())
@@ -469,7 +468,7 @@ service cloud.firestore {
             && incoming().status == 'suspended'
             && incoming().suspendReason is string && incoming().suspendReason.size() >= 5
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'suspendReason', 'suspendedAt', 'suspendedByRole', 'updatedAt'])
-            && ((isTaquilla() && existing().kind == 'taquilla') || (isCaja() && existing().kind == 'barra'))
+            && isStationOperator()
           )
         );
       allow delete: if isValidId(saleId) && isAdmin();
@@ -509,7 +508,7 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['tableName', 'items', 'subtotalUsd', 'subtotalBs', 'status', 'notes', 'updatedAt'])
           ) ||
           (
-            isCaja()
+            isStationOperator()
             && existing().status in ['open', 'ready_to_close']
             && incoming().status in ['closed', 'cancelled']
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'saleId', 'paymentMethod', 'closedByEmail', 'closedAt', 'updatedAt'])
@@ -534,7 +533,7 @@ service cloud.firestore {
           exists(/databases/$(database)/documents/events/$(incoming().eventId)) ||
           existsAfter(/databases/$(database)/documents/events/$(incoming().eventId))
         )
-        && (isAdmin() || (isCaja() && incoming().staffEmails == configStaffEmails()));
+        && (isAdmin() || (isStationOperator() && incoming().staffEmails == configStaffEmails()));
       allow update, delete: if isValidId(courtesyId) && isAdmin();
     }
 

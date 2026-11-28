@@ -539,10 +539,10 @@ export const SettingsUsersModule: React.FC<SettingsUsersModuleProps> = ({
             Rol: Taquilla
           </div>
           <p className="text-xs text-slate-600 leading-relaxed">
-            Solo ve <strong>Taquilla (Entradas)</strong>,{' '}
+            Al entrar elige entre <strong>Taquilla (Entradas)</strong> o{' '}
+            <strong>Barra y Licores</strong>, cobra mesas, ve{' '}
             <strong>Calendario</strong>, <strong>Inventario</strong> y el{' '}
-            <strong>Cierre del Evento</strong> al finalizar. Bloqueado en Barra,
-            Finanzas y Configuración.
+            <strong>Cierre</strong>. Sin acceso a Finanzas ni Configuración.
           </p>
         </div>
 
@@ -552,9 +552,11 @@ export const SettingsUsersModule: React.FC<SettingsUsersModuleProps> = ({
             Rol: Caja / Barra
           </div>
           <p className="text-xs text-slate-600 leading-relaxed">
-            Solo ve <strong>Caja y Barra (Licores)</strong>, cobra las mesas de
-            meseros, ve <strong>Calendario</strong>, <strong>Inventario</strong> y
-            el <strong>Cierre</strong>. Bloqueado en Taquilla y Finanzas.
+            Ve exactamente lo mismo que Taquilla: al entrar elige{' '}
+            <strong>Taquilla (Entradas)</strong> o{' '}
+            <strong>Barra y Licores</strong>, cobra mesas, ve{' '}
+            <strong>Calendario</strong>, <strong>Inventario</strong> y el{' '}
+            <strong>Cierre</strong>. Sin acceso a Finanzas ni Configuración.
           </p>
         </div>
 

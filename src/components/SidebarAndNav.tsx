@@ -47,29 +47,9 @@ export const SidebarAndNav: React.FC<SidebarAndNavProps> = ({
   onSignOut,
 }) => {
   const opLabel =
-    effectiveRole === 'taquilla'
-      ? 'Taquilla (Entradas)'
-      : effectiveRole === 'caja'
-        ? 'Caja y Barra'
-        : effectiveRole === 'mesero'
-          ? 'Mesas y Pedidos'
-          : 'Operación Nocturna';
-  const opShortLabel =
-    effectiveRole === 'taquilla'
-      ? 'Taquilla'
-      : effectiveRole === 'caja'
-        ? 'Barra'
-        : effectiveRole === 'mesero'
-          ? 'Mesas'
-          : 'Operación';
-  const OpIcon =
-    effectiveRole === 'taquilla'
-      ? Ticket
-      : effectiveRole === 'caja'
-        ? Beer
-        : effectiveRole === 'mesero'
-          ? ClipboardList
-          : Zap;
+    effectiveRole === 'mesero' ? 'Mesas y Pedidos' : 'Operación Nocturna';
+  const opShortLabel = effectiveRole === 'mesero' ? 'Mesas' : 'Operación';
+  const OpIcon = effectiveRole === 'mesero' ? ClipboardList : Zap;
 
   const navItems: Array<{
     id: AppSection;

@@ -1605,7 +1605,7 @@ function MainApp() {
     changeNote?: string;
   }) => {
     if (!activeParty || !authorizedAccount) return;
-    if (actualRole !== 'admin' && actualRole !== 'caja') return;
+    if (actualRole !== 'admin' && actualRole !== 'caja' && actualRole !== 'taquilla') return;
     const target = tableOrders.find((t) => t.id === params.orderId);
     if (!target || (target.status !== 'open' && target.status !== 'ready_to_close')) {
       return;
@@ -1679,7 +1679,7 @@ function MainApp() {
 
   const handleCancelTableOrder = async (orderId: string) => {
     if (!authorizedAccount) return;
-    if (actualRole !== 'admin' && actualRole !== 'caja') return;
+    if (actualRole !== 'admin' && actualRole !== 'caja' && actualRole !== 'taquilla') return;
     const target = tableOrders.find((t) => t.id === orderId);
     if (!target || (target.status !== 'open' && target.status !== 'ready_to_close')) {
       return;
