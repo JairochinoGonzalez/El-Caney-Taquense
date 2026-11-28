@@ -2174,7 +2174,7 @@ function MainApp() {
         onSignOut={handleSignOut}
       />
 
-      <main className="w-full max-w-full overflow-x-hidden lg:pl-64 pb-[calc(7.5rem+env(safe-area-inset-bottom,0px))] lg:pb-10">
+      <main className="w-full max-w-full overflow-x-clip lg:pl-64 pb-[calc(7.5rem+env(safe-area-inset-bottom,0px))] lg:pb-10">
         <div className="w-full max-w-7xl mx-auto p-3.5 sm:p-6 min-w-0">
           {(activeSection === 'operacion' || effectiveRole === 'mesero') && (
             <NightOpsPanel
