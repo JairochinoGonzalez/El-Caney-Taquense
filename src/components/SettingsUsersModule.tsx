@@ -452,7 +452,15 @@ export const SettingsUsersModule: React.FC<SettingsUsersModuleProps> = ({
       return (
         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[#065F46] text-xs font-bold">
           <Ticket className="w-3.5 h-3.5" />
-          Taquilla (Puerta)
+          Taquilla / Operador
+        </span>
+      );
+    }
+    if (r === 'operador') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-bold">
+          <UserCheck className="w-3.5 h-3.5" />
+          Operador (Caja / Taquilla)
         </span>
       );
     }
@@ -467,7 +475,7 @@ export const SettingsUsersModule: React.FC<SettingsUsersModuleProps> = ({
     return (
       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-300 text-[#0F172A] text-xs font-bold">
         <Beer className="w-3.5 h-3.5" />
-        Caja / Barra (Operador)
+        Caja / Operador
       </span>
     );
   };
@@ -803,11 +811,14 @@ export const SettingsUsersModule: React.FC<SettingsUsersModuleProps> = ({
               onChange={(e) => setRole(e.target.value as UserRole)}
               className="w-full min-h-[44px] px-3.5 py-2 border border-[#CBD5E1] rounded-xl text-sm bg-white font-semibold"
             >
-              <option value="taquilla">
-                Taquilla (Solo Entradas + Eventos + Inventario + Cierre)
+              <option value="operador">
+                Operador (Caja + Taquilla + Inventario + Eventos)
               </option>
               <option value="caja">
-                Caja / Barra (Solo Bebidas + Cobro de Mesas + Eventos + Inventario)
+                Caja / Operador (Caja + Taquilla + Inventario + Eventos)
+              </option>
+              <option value="taquilla">
+                Taquilla / Operador (Taquilla + Caja + Inventario + Eventos)
               </option>
               <option value="mesero">
                 Mesero (Solo Mesas y Pedidos · Cierre en Caja)
@@ -965,8 +976,9 @@ export const SettingsUsersModule: React.FC<SettingsUsersModuleProps> = ({
                         aria-label={`Cambiar rol de ${u.name}`}
                         className="min-h-[38px] px-2.5 py-1 border border-[#CBD5E1] rounded-lg text-xs font-semibold bg-white disabled:bg-slate-100 disabled:text-slate-500"
                       >
+                        <option value="operador">Operador (Caja / Taquilla)</option>
                         <option value="caja">Caja / Operador</option>
-                        <option value="taquilla">Taquilla</option>
+                        <option value="taquilla">Taquilla / Operador</option>
                         <option value="mesero">Mesero</option>
                         <option value="admin">
                           {isPrimaryOwner

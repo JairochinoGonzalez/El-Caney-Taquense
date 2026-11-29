@@ -1,4 +1,4 @@
-export type UserRole = 'admin' | 'taquilla' | 'caja' | 'mesero';
+export type UserRole = 'admin' | 'taquilla' | 'caja' | 'operador' | 'mesero';
 
 export type AppSection =
   | 'operacion'

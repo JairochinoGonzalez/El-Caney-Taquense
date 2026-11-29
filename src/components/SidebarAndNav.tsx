@@ -108,9 +108,11 @@ export const SidebarAndNav: React.FC<SidebarAndNavProps> = ({
         : 'Administrador'
       : effectiveRole === 'taquilla'
         ? 'Taquilla'
-        : effectiveRole === 'mesero'
-          ? 'Mesero'
-          : 'Caja / Barra';
+        : effectiveRole === 'operador'
+          ? 'Operador (Caja / Taquilla)'
+          : effectiveRole === 'mesero'
+            ? 'Mesero'
+            : 'Caja / Barra';
 
   return (
     <>

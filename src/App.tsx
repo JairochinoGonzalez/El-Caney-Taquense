@@ -427,12 +427,6 @@ function MainApp() {
         return;
       }
 
-      if (!user.emailVerified) {
-        setNeedsEmailVerification(true);
-        setAuthLoading(false);
-        return;
-      }
-
       const emailLower = user.email.trim().toLowerCase();
       setAuthLoading(true);
       try {
@@ -450,7 +444,8 @@ function MainApp() {
 
         if (staffSnap.exists()) {
           const data = staffSnap.data() as StaffUserAccount;
-          if (!data.active && emailLower !== BOOTSTRAP_ADMIN_EMAIL) {
+          const isProfileActive = data.active !== false;
+          if (!isProfileActive && emailLower !== BOOTSTRAP_ADMIN_EMAIL) {
             setUnauthorizedReason('inactive');
           } else {
             const role: UserRole =
@@ -473,18 +468,49 @@ function MainApp() {
             setPreviewRole(role);
             setActiveSection('operacion');
           }
-        } else if (emailLower === BOOTSTRAP_ADMIN_EMAIL) {
-          setAuthorizedAccount({
-            id: staffId,
-            name: user.displayName || 'Yohelly Bracho',
-            email: emailLower,
-            role: 'admin',
-            active: true,
-          });
-          setPreviewRole('admin');
-          setActiveSection('operacion');
         } else {
-          setUnauthorizedReason('not_registered');
+          // Fallback lookup in /users/{uid} for accounts registered by UID
+          let uidSnap = null;
+          try {
+            uidSnap = await getDoc(doc(db, 'users', user.uid));
+          } catch {
+            uidSnap = null;
+          }
+
+          if (uidSnap && uidSnap.exists()) {
+            const uData = uidSnap.data() as Partial<StaffUserAccount>;
+            const isProfileActive = uData.active !== false;
+            if (!isProfileActive && emailLower !== BOOTSTRAP_ADMIN_EMAIL) {
+              setUnauthorizedReason('inactive');
+            } else {
+              const role: UserRole =
+                emailLower === BOOTSTRAP_ADMIN_EMAIL
+                  ? 'admin'
+                  : (uData.role || 'operador');
+              setAuthorizedAccount({
+                id: user.uid,
+                name: uData.name || user.displayName || emailLower.split('@')[0],
+                email: emailLower,
+                role,
+                active: true,
+                quickPin: uData.quickPin,
+              });
+              setPreviewRole(role);
+              setActiveSection('operacion');
+            }
+          } else if (emailLower === BOOTSTRAP_ADMIN_EMAIL) {
+            setAuthorizedAccount({
+              id: staffId,
+              name: user.displayName || 'Yohelly Bracho',
+              email: emailLower,
+              role: 'admin',
+              active: true,
+            });
+            setPreviewRole('admin');
+            setActiveSection('operacion');
+          } else {
+            setUnauthorizedReason('not_registered');
+          }
         }
       } catch (err) {
         reportError(err, OperationType.GET, `staffUsers/${emailToDocId(emailLower)}`);
@@ -722,7 +748,11 @@ function MainApp() {
           (err) => reportError(err, OperationType.LIST, 'restocks')
         )
       );
-    } else if (actualRole === 'caja' || actualRole === 'taquilla') {
+    } else if (
+      actualRole === 'caja' ||
+      actualRole === 'taquilla' ||
+      actualRole === 'operador'
+    ) {
       unsubs.push(
         onSnapshot(
           query(
@@ -1148,11 +1178,85 @@ function MainApp() {
     }
   };
 
+  // --- Fresh Access Email Lists Resolver (prevents stale state on writes) ---
+  const resolveLatestAccessLists = async (): Promise<{
+    staffEmails: string[];
+    adminEmails: string[];
+  }> => {
+    const normalizedStaff = Array.from(
+      new Set(
+        [...staffEmails, ...adminEmails, primaryAdminEmail, userEmail]
+          .map((e) => String(e || '').trim().toLowerCase())
+          .filter((e) => e.includes('@'))
+      )
+    ).slice(0, 30);
+
+    const normalizedAdmins = Array.from(
+      new Set(
+        [...adminEmails, primaryAdminEmail, BOOTSTRAP_ADMIN_EMAIL]
+          .map((e) => String(e || '').trim().toLowerCase())
+          .filter((e) => e.includes('@'))
+      )
+    ).slice(0, 10);
+
+    try {
+      const cfgSnap = await getDoc(doc(db, 'appConfig', 'main'));
+      if (cfgSnap.exists()) {
+        const d = cfgSnap.data();
+        const serverStaff = Array.isArray(d.staffEmails)
+          ? d.staffEmails
+              .map((e: unknown) => String(e || '').trim().toLowerCase())
+              .filter((e: string) => e.includes('@'))
+          : [];
+        const serverAdmins = Array.isArray(d.adminEmails)
+          ? d.adminEmails
+              .map((e: unknown) => String(e || '').trim().toLowerCase())
+              .filter((e: string) => e.includes('@'))
+          : [];
+
+        if (serverStaff.length > 0) {
+          setStaffEmails(serverStaff);
+        }
+        if (serverAdmins.length > 0) {
+          setAdminEmails(serverAdmins);
+        }
+
+        return {
+          staffEmails:
+            serverStaff.length > 0
+              ? serverStaff.slice(0, 30)
+              : normalizedStaff.length > 0
+              ? normalizedStaff
+              : [BOOTSTRAP_ADMIN_EMAIL],
+          adminEmails:
+            serverAdmins.length > 0
+              ? serverAdmins.slice(0, 10)
+              : normalizedAdmins.length > 0
+              ? normalizedAdmins
+              : [BOOTSTRAP_ADMIN_EMAIL],
+        };
+      }
+    } catch {
+      // Fallback to local reactive lists if offline/transient error
+    }
+
+    return {
+      staffEmails:
+        normalizedStaff.length > 0 ? normalizedStaff : [BOOTSTRAP_ADMIN_EMAIL],
+      adminEmails:
+        normalizedAdmins.length > 0
+          ? normalizedAdmins
+          : [BOOTSTRAP_ADMIN_EMAIL],
+    };
+  };
+
   // --- Inventory Handlers ---
   const attachInvoiceToBatch = (
     restockId: string,
     attachment: InvoiceAttachmentDraft | null | undefined,
-    batch: ReturnType<typeof writeBatch>
+    batch: ReturnType<typeof writeBatch>,
+    latestAdminEmails: string[],
+    latestStaffEmails: string[]
   ): Record<string, unknown> => {
     if (!attachment) return {};
 
@@ -1181,8 +1285,8 @@ function MainApp() {
         restockId,
         chunkIndex: idx,
         data: chunkData,
-        adminEmails,
-        staffEmails,
+        adminEmails: latestAdminEmails,
+        staffEmails: latestStaffEmails,
         createdAt: serverTimestamp(),
       });
     });
@@ -1214,13 +1318,15 @@ function MainApp() {
     const cleanInvoiceNumber = initialEntry?.invoiceNumber?.trim().slice(0, 120);
 
     try {
+      const { staffEmails: latestStaffEmails, adminEmails: latestAdminEmails } =
+        await resolveLatestAccessLists();
       const batch = writeBatch(db);
       batch.set(
         doc(db, 'products', id),
         stripUndefined({
           ...prodData,
           id,
-          staffEmails,
+          staffEmails: latestStaffEmails,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         })
@@ -1229,7 +1335,9 @@ function MainApp() {
       const attachmentFields = attachInvoiceToBatch(
         restockId,
         initialEntry?.invoiceAttachment,
-        batch
+        batch,
+        latestAdminEmails,
+        latestStaffEmails
       );
 
       const restockPayload = stripUndefined({
@@ -1259,8 +1367,8 @@ function MainApp() {
         recordedByEmail: authorizedAccount?.email?.slice(0, 120),
         recordedByName: authorizedAccount?.name?.slice(0, 80),
         ...attachmentFields,
-        adminEmails,
-        staffEmails,
+        adminEmails: latestAdminEmails,
+        staffEmails: latestStaffEmails,
         createdAt: serverTimestamp(),
       });
 
@@ -1275,7 +1383,13 @@ function MainApp() {
     productId: string,
     updates: Partial<Omit<Product, 'id'>>
   ) => {
-    if (actualRole !== 'admin' && !allowEmployeeProductEdit) return;
+    const canEdit =
+      actualRole === 'admin' ||
+      actualRole === 'caja' ||
+      actualRole === 'taquilla' ||
+      actualRole === 'operador' ||
+      allowEmployeeProductEdit;
+    if (!canEdit) return;
     try {
       await updateDoc(
         doc(db, 'products', productId),
@@ -1308,7 +1422,12 @@ function MainApp() {
     if (!target) return;
     const totalUnitsAdded =
       params.casesAdded * target.caseSize + params.unitsAdded;
-    const canEditPrices = actualRole === 'admin' || allowEmployeeProductEdit;
+    const canEditPrices =
+      actualRole === 'admin' ||
+      actualRole === 'caja' ||
+      actualRole === 'taquilla' ||
+      actualRole === 'operador' ||
+      allowEmployeeProductEdit;
 
     const prodUpdates: Record<string, unknown> = {
       stockUnits: target.stockUnits + totalUnitsAdded,
@@ -1330,11 +1449,15 @@ function MainApp() {
     const restockId = `rst-${Date.now()}`;
 
     try {
+      const { staffEmails: latestStaffEmails, adminEmails: latestAdminEmails } =
+        await resolveLatestAccessLists();
       const batch = writeBatch(db);
       const attachmentFields = attachInvoiceToBatch(
         restockId,
         params.invoiceAttachment,
-        batch
+        batch,
+        latestAdminEmails,
+        latestStaffEmails
       );
 
       const restockPayload = stripUndefined({
@@ -1357,8 +1480,8 @@ function MainApp() {
         recordedByEmail: authorizedAccount?.email?.slice(0, 120),
         recordedByName: authorizedAccount?.name?.slice(0, 80),
         ...attachmentFields,
-        adminEmails,
-        staffEmails,
+        adminEmails: latestAdminEmails,
+        staffEmails: latestStaffEmails,
         createdAt: serverTimestamp(),
       });
 
@@ -1385,13 +1508,15 @@ function MainApp() {
   ) => {
     const id = `evt-${Date.now()}`;
     try {
+      const { staffEmails: latestStaffEmails } =
+        await resolveLatestAccessLists();
       await setDoc(
         doc(db, 'events', id),
         stripUndefined({
           ...eventData,
           id,
           status: 'programado',
-          staffEmails,
+          staffEmails: latestStaffEmails,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         })
@@ -1452,38 +1577,8 @@ function MainApp() {
 
   // --- POS & Audit Handlers ---
   const resolveLatestStaffEmails = async (): Promise<string[]> => {
-    const normalizedCurrent = Array.from(
-      new Set(
-        [...staffEmails, ...adminEmails, primaryAdminEmail, userEmail]
-          .map((e) => String(e || '').trim().toLowerCase())
-          .filter((e) => e.includes('@'))
-      )
-    ).slice(0, 30);
-
-    try {
-      const cfgSnap = await getDoc(doc(db, 'appConfig', 'main'));
-      if (cfgSnap.exists()) {
-        const d = cfgSnap.data();
-        if (Array.isArray(d.staffEmails) && d.staffEmails.length > 0) {
-          const fromServer = d.staffEmails
-            .map((e: unknown) => String(e || '').trim().toLowerCase())
-            .filter((e: string) => e.includes('@'));
-          if (fromServer.length > 0) {
-            setStaffEmails(fromServer);
-            if (Array.isArray(d.adminEmails) && d.adminEmails.length > 0) {
-              setAdminEmails(d.adminEmails);
-            }
-            return fromServer.slice(0, 30);
-          }
-        }
-      }
-    } catch {
-      // Fallback to local reactive staffEmails if offline/transient error
-    }
-
-    return normalizedCurrent.length > 0
-      ? normalizedCurrent
-      : [BOOTSTRAP_ADMIN_EMAIL];
+    const { staffEmails: latest } = await resolveLatestAccessLists();
+    return latest;
   };
 
   const toSafeNumber = (val: unknown, fallback = 0): number =>
@@ -1657,7 +1752,13 @@ function MainApp() {
     changeNote?: string;
   }) => {
     if (!activeParty || !authorizedAccount) return;
-    if (actualRole !== 'admin' && actualRole !== 'caja' && actualRole !== 'taquilla') return;
+    if (
+      actualRole !== 'admin' &&
+      actualRole !== 'caja' &&
+      actualRole !== 'taquilla' &&
+      actualRole !== 'operador'
+    )
+      return;
     const target = tableOrders.find((t) => t.id === params.orderId);
     if (!target || (target.status !== 'open' && target.status !== 'ready_to_close')) {
       return;
@@ -1741,7 +1842,13 @@ function MainApp() {
 
   const handleCancelTableOrder = async (orderId: string) => {
     if (!authorizedAccount) return;
-    if (actualRole !== 'admin' && actualRole !== 'caja' && actualRole !== 'taquilla') return;
+    if (
+      actualRole !== 'admin' &&
+      actualRole !== 'caja' &&
+      actualRole !== 'taquilla' &&
+      actualRole !== 'operador'
+    )
+      return;
     const target = tableOrders.find((t) => t.id === orderId);
     if (!target || (target.status !== 'open' && target.status !== 'ready_to_close')) {
       return;
@@ -1768,6 +1875,8 @@ function MainApp() {
     const cortId = `cort-${Date.now()}`;
 
     try {
+      const { staffEmails: latestStaffEmails } =
+        await resolveLatestAccessLists();
       const batch = writeBatch(db);
       batch.set(
         doc(db, 'courtesies', cortId),
@@ -1779,7 +1888,7 @@ function MainApp() {
           reason: params.reason,
           items: params.items,
           totalCostUsd,
-          staffEmails,
+          staffEmails: latestStaffEmails,
           createdAt: serverTimestamp(),
         })
       );
@@ -2032,12 +2141,14 @@ function MainApp() {
     };
 
     try {
+      const { staffEmails: latestStaffEmails } =
+        await resolveLatestAccessLists();
       const batch = writeBatch(db);
       batch.set(
         doc(db, 'closedShifts', shiftId),
         stripUndefined({
           ...newClosedShift,
-          staffEmails,
+          staffEmails: latestStaffEmails,
           createdAt: serverTimestamp(),
         })
       );
@@ -2141,13 +2252,15 @@ function MainApp() {
     };
 
     try {
+      const { staffEmails: latestStaffEmails, adminEmails: latestAdminEmails } =
+        await resolveLatestAccessLists();
       const batch = writeBatch(db);
       batch.set(
         doc(db, 'shrinkages', id),
         stripUndefined({
           ...record,
-          staffEmails,
-          adminEmails,
+          staffEmails: latestStaffEmails,
+          adminEmails: latestAdminEmails,
           createdAt: serverTimestamp(),
         })
       );

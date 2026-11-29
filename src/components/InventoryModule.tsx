@@ -129,7 +129,12 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({
   const [historySearch, setHistorySearch] = useState('');
   const historySectionRef = useRef<HTMLDivElement>(null);
 
-  const canEditExistingProducts = role === 'admin' || allowEmployeeProductEdit;
+  const canEditExistingProducts =
+    role === 'admin' ||
+    role === 'caja' ||
+    role === 'taquilla' ||
+    role === 'operador' ||
+    allowEmployeeProductEdit;
 
   // Modals
   const [showShrinkageModal, setShowShrinkageModal] = useState(false);

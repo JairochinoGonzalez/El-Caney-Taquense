@@ -60,7 +60,7 @@ interface FinancePayrollModuleProps {
 
 function mapUserRoleToEmployeeRole(role: UserRole): EmployeeRole {
   if (role === 'mesero') return 'Mesero';
-  if (role === 'caja') return 'Cajero';
+  if (role === 'caja' || role === 'operador') return 'Cajero';
   if (role === 'taquilla') return 'Taquilla';
   return 'Administrador';
 }

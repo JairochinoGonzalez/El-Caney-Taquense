@@ -20,10 +20,8 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isVerifiedUser() {
-      return isSignedIn()
-        && request.auth.token.email != null
-        && request.auth.token.email_verified == true;
+    function hasEmail() {
+      return isSignedIn() && request.auth.token.email != null;
     }
 
     function userEmailLower() {
@@ -39,40 +37,56 @@ service cloud.firestore {
     }
 
     function isBootstrappedAdmin() {
-      return isVerifiedUser() && userEmailLower() == 'yohelly.bracho@gmail.com';
+      return hasEmail() && userEmailLower() == 'yohelly.bracho@gmail.com';
     }
 
+    // Staff profile lookup in /staffUsers/{emailDocId} OR /users/{uid} (NO email_verified block; active != false)
     function hasStaffDoc() {
-      return isVerifiedUser()
+      return hasEmail()
         && exists(/databases/$(database)/documents/staffUsers/$(emailDocId()));
     }
 
-    function staffDoc() {
-      return get(/databases/$(database)/documents/staffUsers/$(emailDocId()));
+    function staffData() {
+      return get(/databases/$(database)/documents/staffUsers/$(emailDocId())).data;
     }
 
-    function isActiveStaff() {
-      return hasStaffDoc() && staffDoc().data.active == true;
+    function hasUserUidDoc() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
     }
 
-    function staffRole() {
-      return staffDoc().data.role;
+    function userUidData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
+    function isProfileActive(data) {
+      return !('active' in data) || data.active != false;
+    }
+
+    function hasRoleIn(roles) {
+      return hasStaffDoc()
+        ? (isProfileActive(staffData()) && staffData().role in roles)
+        : (hasUserUidDoc() && isProfileActive(userUidData()) && userUidData().role in roles);
+    }
+
+    // Role Hierarchy:
+    // 1. admin: full control (users/roles, BCV config, prices/costs, delete sales, payroll & full audit)
+    // 2. operador (caja, taquilla, operador): identical operational permissions across Caja, Taquilla & Inventory
+    // 3. mesero: table orders and stock reservation/deduction
     function isAdmin() {
-      return isBootstrappedAdmin() || (isActiveStaff() && staffRole() == 'admin');
+      return isBootstrappedAdmin() || hasRoleIn(['admin']);
+    }
+
+    function isOperator() {
+      return isAdmin() || hasRoleIn(['caja', 'taquilla', 'operador']);
     }
 
     function isMesero() {
-      return isAdmin() || (isActiveStaff() && staffRole() == 'mesero');
-    }
-
-    function isStationOperator() {
-      return isAdmin() || (isActiveStaff() && staffRole() in ['taquilla', 'caja']);
+      return isAdmin() || hasRoleIn(['mesero']);
     }
 
     function isAnyStaff() {
-      return isAdmin() || (isActiveStaff() && staffRole() in ['taquilla', 'caja', 'mesero']);
+      return isAdmin() || hasRoleIn(['caja', 'taquilla', 'operador', 'mesero']);
     }
 
     function isValidEmailList(list, maxLen) {
@@ -93,16 +107,12 @@ service cloud.firestore {
 
     function hasValidStaffAccess(list) {
       return isValidEmailList(list, 30)
-        && (list == configStaffEmails() || (list.hasAll(configAdminEmails()) && userEmailLower() in list));
+        && (list == configStaffEmails() || (list.hasAll(configAdminEmails()) && (!hasEmail() || userEmailLower() in list)));
     }
 
     function hasValidAdminAccess(list) {
       return isValidEmailList(list, 10)
         && (list == configAdminEmails() || list.hasAll(configAdminEmails()));
-    }
-
-    function configAllowsEmployeeEdit() {
-      return get(/databases/$(database)/documents/appConfig/main).data.allowEmployeeProductEdit == true;
     }
 
     // --- Validation Blueprints (Anti-Update-Gap) ---
@@ -123,13 +133,26 @@ service cloud.firestore {
         && isValidId(data.id)
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
-        && data.role in ['admin', 'taquilla', 'caja', 'mesero']
+        && data.role in ['admin', 'taquilla', 'caja', 'operador', 'mesero']
         && data.active is bool
         && isValidEmailList(data.adminEmails, 10)
-        && (!('quickPin' in data) || (data.quickPin is string && data.quickPin.size() == 4 && data.quickPin.matches('^[0-9]{4}$')))
-        && (!('passwordUpdatedAt' in data) || (data.passwordUpdatedAt is string && data.passwordUpdatedAt.size() <= 40))
+        && (!('quickPin' in data) || data.quickPin == null || (data.quickPin is string && data.quickPin.size() == 4 && data.quickPin.matches('^[0-9]{4}$')))
+        && (!('passwordUpdatedAt' in data) || data.passwordUpdatedAt == null || (data.passwordUpdatedAt is string && data.passwordUpdatedAt.size() <= 40))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidUidUser(data) {
+      return data.keys().hasAll(['role'])
+        && data.keys().hasOnly(['uid', 'name', 'email', 'role', 'active', 'quickPin', 'createdAt', 'updatedAt'])
+        && data.role in ['admin', 'taquilla', 'caja', 'operador', 'mesero']
+        && (!('uid' in data) || isValidId(data.uid))
+        && (!('name' in data) || (data.name is string && data.name.size() >= 1 && data.name.size() <= 80))
+        && (!('email' in data) || (data.email is string && data.email.size() >= 3 && data.email.size() <= 120))
+        && (!('active' in data) || data.active is bool)
+        && (!('quickPin' in data) || data.quickPin == null || (data.quickPin is string && data.quickPin.size() == 4 && data.quickPin.matches('^[0-9]{4}$')))
+        && (!('createdAt' in data) || data.createdAt is timestamp)
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
     function isValidProduct(data) {
@@ -160,18 +183,18 @@ service cloud.firestore {
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
         && data.date is string && data.date.size() >= 8 && data.date.size() <= 20
         && data.type in ['fiesta', 'alquiler']
-        && (!('eventSubType' in data) || (data.eventSubType is string && data.eventSubType.size() <= 80))
-        && (!('organizer' in data) || (data.organizer is string && data.organizer.size() <= 120))
-        && (!('startTime' in data) || (data.startTime is string && data.startTime.size() <= 10))
-        && (!('endTime' in data) || (data.endTime is string && data.endTime.size() <= 10))
+        && (!('eventSubType' in data) || data.eventSubType == null || (data.eventSubType is string && data.eventSubType.size() <= 80))
+        && (!('organizer' in data) || data.organizer == null || (data.organizer is string && data.organizer.size() <= 120))
+        && (!('startTime' in data) || data.startTime == null || (data.startTime is string && data.startTime.size() <= 10))
+        && (!('endTime' in data) || data.endTime == null || (data.endTime is string && data.endTime.size() <= 10))
         && data.entryPriceUsd is number && data.entryPriceUsd >= 0 && data.entryPriceUsd <= 10000
-        && (!('clientName' in data) || (data.clientName is string && data.clientName.size() <= 120))
+        && (!('clientName' in data) || data.clientName == null || (data.clientName is string && data.clientName.size() <= 120))
         && data.totalRentalUsd is number && data.totalRentalUsd >= 0 && data.totalRentalUsd <= 100000
         && data.depositPaidUsd is number && data.depositPaidUsd >= 0 && data.depositPaidUsd <= 100000
         && data.status in ['programado', 'en_curso', 'finalizado']
-        && (!('openedAt' in data) || (data.openedAt is string && data.openedAt.size() <= 40))
-        && (!('closedAt' in data) || (data.closedAt is string && data.closedAt.size() <= 40))
-        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && (!('openedAt' in data) || data.openedAt == null || (data.openedAt is string && data.openedAt.size() <= 40))
+        && (!('closedAt' in data) || data.closedAt == null || (data.closedAt is string && data.closedAt.size() <= 40))
+        && (!('notes' in data) || data.notes == null || (data.notes is string && data.notes.size() <= 500))
         && isValidEmailList(data.staffEmails, 30)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -229,7 +252,7 @@ service cloud.firestore {
         && data.eventName is string && data.eventName.size() >= 1 && data.eventName.size() <= 120
         && data.eventDate is string && data.eventDate.size() <= 20
         && data.eventType in ['fiesta', 'alquiler']
-        && (!('eventSubType' in data) || (data.eventSubType is string && data.eventSubType.size() <= 80))
+        && (!('eventSubType' in data) || data.eventSubType == null || (data.eventSubType is string && data.eventSubType.size() <= 80))
         && data.openedAt is string && data.openedAt.size() <= 40
         && data.closedAt is string && data.closedAt.size() <= 40
         && data.totalAttendees is number && data.totalAttendees >= 0
@@ -237,14 +260,14 @@ service cloud.firestore {
         && data.barraUsd is number && data.barraUsd >= 0
         && data.totalRevenueUsd is number && data.totalRevenueUsd >= 0
         && data.totalRevenueBs is number && data.totalRevenueBs >= 0
-        && (!('tarjetaBsTotal' in data) || data.tarjetaBsTotal is number)
+        && (!('tarjetaBsTotal' in data) || data.tarjetaBsTotal == null || data.tarjetaBsTotal is number)
         && data.productsSold is list && data.productsSold.size() <= 150
         && data.courtesies is list && data.courtesies.size() <= 150
         && data.suspendedSales is list && data.suspendedSales.size() <= 150
         && data.remainingStock is list && data.remainingStock.size() <= 150
-        && (!('shrinkages' in data) || (data.shrinkages is list && data.shrinkages.size() <= 150))
-        && (!('shrinkageLossUsd' in data) || (data.shrinkageLossUsd is number && data.shrinkageLossUsd >= 0 && data.shrinkageLossUsd <= 500000))
-        && (!('shrinkageUnitsTotal' in data) || (data.shrinkageUnitsTotal is number && data.shrinkageUnitsTotal >= 0 && data.shrinkageUnitsTotal <= 100000))
+        && (!('shrinkages' in data) || data.shrinkages == null || (data.shrinkages is list && data.shrinkages.size() <= 150))
+        && (!('shrinkageLossUsd' in data) || data.shrinkageLossUsd == null || (data.shrinkageLossUsd is number && data.shrinkageLossUsd >= 0 && data.shrinkageLossUsd <= 500000))
+        && (!('shrinkageUnitsTotal' in data) || data.shrinkageUnitsTotal == null || (data.shrinkageUnitsTotal is number && data.shrinkageUnitsTotal >= 0 && data.shrinkageUnitsTotal <= 100000))
         && isValidEmailList(data.staffEmails, 30)
         && data.createdAt is timestamp;
     }
@@ -254,10 +277,10 @@ service cloud.firestore {
         && data.keys().hasOnly(['id', 'employeeName', 'role', 'amountUsd', 'date', 'note', 'adminEmails', 'createdAt'])
         && isValidId(data.id)
         && data.employeeName is string && data.employeeName.size() >= 1 && data.employeeName.size() <= 100
-        && data.role in ['Mesero', 'Cajero', 'Portero', 'Limpieza', 'Taquilla', 'Administrador']
+        && data.role in ['Mesero', 'Cajero', 'Portero', 'Limpieza', 'Taquilla', 'Operador', 'Administrador']
         && data.amountUsd is number && data.amountUsd > 0 && data.amountUsd <= 50000
         && data.date is string && data.date.size() <= 20
-        && (!('note' in data) || (data.note is string && data.note.size() <= 200))
+        && (!('note' in data) || data.note == null || (data.note is string && data.note.size() <= 200))
         && isValidEmailList(data.adminEmails, 10)
         && data.createdAt is timestamp;
     }
@@ -275,11 +298,11 @@ service cloud.firestore {
         && data.subtotalBs is number && data.subtotalBs >= 0 && data.subtotalBs <= 500000000
         && data.status in ['open', 'ready_to_close', 'closed', 'cancelled']
         && data.openedAt is string && data.openedAt.size() >= 8 && data.openedAt.size() <= 40
-        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 300))
-        && (!('saleId' in data) || isValidId(data.saleId))
-        && (!('paymentMethod' in data) || data.paymentMethod in ['efectivo_usd', 'zelle', 'pago_movil', 'tarjeta', 'mixto'])
-        && (!('closedByEmail' in data) || (data.closedByEmail is string && data.closedByEmail.size() <= 120))
-        && (!('closedAt' in data) || (data.closedAt is string && data.closedAt.size() <= 40))
+        && (!('notes' in data) || data.notes == null || (data.notes is string && data.notes.size() <= 300))
+        && (!('saleId' in data) || data.saleId == null || isValidId(data.saleId))
+        && (!('paymentMethod' in data) || data.paymentMethod == null || data.paymentMethod in ['efectivo_usd', 'zelle', 'pago_movil', 'tarjeta', 'mixto'])
+        && (!('closedByEmail' in data) || data.closedByEmail == null || (data.closedByEmail is string && data.closedByEmail.size() <= 120))
+        && (!('closedAt' in data) || data.closedAt == null || (data.closedAt is string && data.closedAt.size() <= 40))
         && isValidEmailList(data.staffEmails, 30)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -293,24 +316,24 @@ service cloud.firestore {
         && data.date is string && data.date.size() <= 20
         && isValidId(data.productId)
         && data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 120
-        && (!('movementType' in data) || data.movementType in ['nuevo_producto', 'reposicion'])
+        && (!('movementType' in data) || data.movementType == null || data.movementType in ['nuevo_producto', 'reposicion'])
         && data.casesAdded is number && data.casesAdded >= 0
         && data.unitsAdded is number && data.unitsAdded >= 0
         && data.totalUnitsAdded is number && data.totalUnitsAdded >= 0
         && data.totalCostUsd is number && data.totalCostUsd >= 0
-        && (!('totalCostBs' in data) || (data.totalCostBs is number && data.totalCostBs >= 0 && data.totalCostBs <= 500000000))
-        && (!('note' in data) || (data.note is string && data.note.size() <= 200))
-        && (!('invoiceNumber' in data) || (data.invoiceNumber is string && data.invoiceNumber.size() <= 120))
-        && (!('recordedByEmail' in data) || (data.recordedByEmail is string && data.recordedByEmail.size() <= 120))
-        && (!('recordedByName' in data) || (data.recordedByName is string && data.recordedByName.size() <= 80))
-        && (!('invoiceAttachmentName' in data) || (data.invoiceAttachmentName is string && data.invoiceAttachmentName.size() <= 180))
-        && (!('invoiceAttachmentType' in data) || data.invoiceAttachmentType in ['image', 'pdf'])
-        && (!('invoiceAttachmentMime' in data) || data.invoiceAttachmentMime in ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])
-        && (!('invoiceAttachmentSizeBytes' in data) || (data.invoiceAttachmentSizeBytes is number && data.invoiceAttachmentSizeBytes >= 1 && data.invoiceAttachmentSizeBytes <= 2097152))
-        && (!('invoiceAttachmentDataUrl' in data) || (data.invoiceAttachmentDataUrl is string && data.invoiceAttachmentDataUrl.size() <= 700000))
-        && (!('invoiceAttachmentChunkCount' in data) || (data.invoiceAttachmentChunkCount is number && data.invoiceAttachmentChunkCount >= 0 && data.invoiceAttachmentChunkCount <= 5))
+        && (!('totalCostBs' in data) || data.totalCostBs == null || (data.totalCostBs is number && data.totalCostBs >= 0 && data.totalCostBs <= 500000000))
+        && (!('note' in data) || data.note == null || (data.note is string && data.note.size() <= 200))
+        && (!('invoiceNumber' in data) || data.invoiceNumber == null || (data.invoiceNumber is string && data.invoiceNumber.size() <= 120))
+        && (!('recordedByEmail' in data) || data.recordedByEmail == null || (data.recordedByEmail is string && data.recordedByEmail.size() <= 120))
+        && (!('recordedByName' in data) || data.recordedByName == null || (data.recordedByName is string && data.recordedByName.size() <= 80))
+        && (!('invoiceAttachmentName' in data) || data.invoiceAttachmentName == null || (data.invoiceAttachmentName is string && data.invoiceAttachmentName.size() <= 180))
+        && (!('invoiceAttachmentType' in data) || data.invoiceAttachmentType == null || data.invoiceAttachmentType in ['image', 'pdf'])
+        && (!('invoiceAttachmentMime' in data) || data.invoiceAttachmentMime == null || data.invoiceAttachmentMime in ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])
+        && (!('invoiceAttachmentSizeBytes' in data) || data.invoiceAttachmentSizeBytes == null || (data.invoiceAttachmentSizeBytes is number && data.invoiceAttachmentSizeBytes >= 1 && data.invoiceAttachmentSizeBytes <= 2097152))
+        && (!('invoiceAttachmentDataUrl' in data) || data.invoiceAttachmentDataUrl == null || (data.invoiceAttachmentDataUrl is string && data.invoiceAttachmentDataUrl.size() <= 700000))
+        && (!('invoiceAttachmentChunkCount' in data) || data.invoiceAttachmentChunkCount == null || (data.invoiceAttachmentChunkCount is number && data.invoiceAttachmentChunkCount >= 0 && data.invoiceAttachmentChunkCount <= 5))
         && isValidEmailList(data.adminEmails, 10)
-        && (!('staffEmails' in data) || isValidEmailList(data.staffEmails, 30))
+        && (!('staffEmails' in data) || data.staffEmails == null || isValidEmailList(data.staffEmails, 30))
         && data.createdAt is timestamp;
     }
 
@@ -333,20 +356,20 @@ service cloud.firestore {
         && data.timestamp is string && data.timestamp.size() >= 8 && data.timestamp.size() <= 40
         && data.date is string && data.date.size() >= 8 && data.date.size() <= 20
         && data.origin in ['evento', 'inventario_general']
-        && (!('eventId' in data) || isValidId(data.eventId))
-        && (!('eventName' in data) || (data.eventName is string && data.eventName.size() <= 120))
+        && (!('eventId' in data) || data.eventId == null || isValidId(data.eventId))
+        && (!('eventName' in data) || data.eventName == null || (data.eventName is string && data.eventName.size() <= 120))
         && isValidId(data.productId)
         && data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 120
-        && (!('productPresentation' in data) || (data.productPresentation is string && data.productPresentation.size() <= 120))
+        && (!('productPresentation' in data) || data.productPresentation == null || (data.productPresentation is string && data.productPresentation.size() <= 120))
         && data.quantityUnits is number && data.quantityUnits >= 1 && data.quantityUnits <= 10000
         && data.unitCostUsd is number && data.unitCostUsd >= 0 && data.unitCostUsd <= 50000
         && data.totalLossCostUsd is number && data.totalLossCostUsd >= 0 && data.totalLossCostUsd <= 500000
         && data.totalLossCostBs is number && data.totalLossCostBs >= 0 && data.totalLossCostBs <= 500000000
         && data.reason in ['Botella partida en servicio', 'Reventada en congelador', 'Producto defectuoso / malo', 'Otro']
-        && (!('observation' in data) || (data.observation is string && data.observation.size() <= 300))
+        && (!('observation' in data) || data.observation == null || (data.observation is string && data.observation.size() <= 300))
         && data.recordedByEmail is string && data.recordedByEmail.size() >= 3 && data.recordedByEmail.size() <= 120
         && data.recordedByName is string && data.recordedByName.size() >= 1 && data.recordedByName.size() <= 80
-        && data.recordedByRole in ['admin', 'taquilla', 'caja', 'mesero']
+        && data.recordedByRole in ['admin', 'taquilla', 'caja', 'operador', 'mesero']
         && isValidEmailList(data.staffEmails, 30)
         && isValidEmailList(data.adminEmails, 10)
         && data.createdAt is timestamp;
@@ -359,7 +382,7 @@ service cloud.firestore {
       allow get: if isSignedIn();
     }
 
-    // Global App Configuration
+    // Global App Configuration (BCV buffer & system config — strictly Admin writes)
     match /appConfig/{configId} {
       allow get: if isValidId(configId) && configId == 'main' && isAnyStaff();
       allow list: if false;
@@ -370,10 +393,10 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Staff / User Accounts (PII isolated)
+    // Staff / User Accounts by Email Doc ID (PII isolated; strictly Admin writes)
     match /staffUsers/{userId} {
-      allow get: if isValidId(userId) && (isAdmin() || (isVerifiedUser() && userId == emailDocId()));
-      allow list: if isBootstrappedAdmin() || (isVerifiedUser() && (
+      allow get: if isValidId(userId) && (isAdmin() || (hasEmail() && userId == emailDocId()));
+      allow list: if isBootstrappedAdmin() || (hasEmail() && (
         resource.data.email == userEmailLower() ||
         userEmailLower() in resource.data.adminEmails
       ));
@@ -392,16 +415,25 @@ service cloud.firestore {
       allow delete: if isValidId(userId) && isAdmin();
     }
 
-    // Inventory Products
+    // Optional UID-keyed User Profiles (/users/{uid} — PII isolated; strictly Admin writes)
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (isAdmin() || (isSignedIn() && request.auth.uid == uid));
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isValidUidUser(incoming()) && isAdmin();
+      allow update: if isValidId(uid) && isValidUidUser(incoming()) && isAdmin();
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // Inventory Products (Admin & Operadores [caja, taquilla, operador] can create, edit & deduct stock; delete is Admin only)
     match /products/{productId} {
       allow get: if isValidId(productId) && isAnyStaff();
-      allow list: if isBootstrappedAdmin() || (isVerifiedUser() && userEmailLower() in resource.data.staffEmails);
+      allow list: if isBootstrappedAdmin() || (hasEmail() && userEmailLower() in resource.data.staffEmails);
       allow create: if isValidId(productId)
         && isValidProduct(incoming())
         && incoming().id == productId
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && (isAdmin() || (isStationOperator() && hasValidStaffAccess(incoming().staffEmails)));
+        && (isAdmin() || (isOperator() && hasValidStaffAccess(incoming().staffEmails)));
       allow update: if isValidId(productId)
         && isValidProduct(incoming())
         && incoming().id == existing().id
@@ -409,9 +441,8 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           isAdmin() ||
-          (isStationOperator() && incoming().diff(existing()).affectedKeys().hasOnly(['stockUnits', 'costUnitUsd', 'costCaseUsd', 'updatedAt'])) ||
-          (isMesero() && incoming().diff(existing()).affectedKeys().hasOnly(['stockUnits', 'updatedAt']) && incoming().stockUnits <= existing().stockUnits) ||
-          (isStationOperator() && configAllowsEmployeeEdit() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'presentation', 'photoUrl', 'category', 'unitType', 'caseSize', 'priceUnitUsd', 'priceCaseUsd', 'costUnitUsd', 'costCaseUsd', 'stockUnits', 'updatedAt']))
+          (isOperator() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'presentation', 'photoUrl', 'category', 'unitType', 'caseSize', 'priceUnitUsd', 'priceCaseUsd', 'costUnitUsd', 'costCaseUsd', 'stockUnits', 'lowStockThreshold', 'updatedAt'])) ||
+          (isMesero() && incoming().diff(existing()).affectedKeys().hasOnly(['stockUnits', 'updatedAt']) && incoming().stockUnits <= existing().stockUnits)
         );
       allow delete: if isValidId(productId) && isAdmin();
     }
@@ -419,13 +450,13 @@ service cloud.firestore {
     // Events Calendar
     match /events/{eventId} {
       allow get: if isValidId(eventId) && isAnyStaff();
-      allow list: if isBootstrappedAdmin() || (isVerifiedUser() && userEmailLower() in resource.data.staffEmails);
+      allow list: if isBootstrappedAdmin() || (hasEmail() && userEmailLower() in resource.data.staffEmails);
       allow create: if isValidId(eventId)
         && isValidEvent(incoming())
         && incoming().id == eventId
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && (isAdmin() || (isStationOperator() && hasValidStaffAccess(incoming().staffEmails)));
+        && (isAdmin() || (isOperator() && hasValidStaffAccess(incoming().staffEmails)));
       allow update: if isValidId(eventId)
         && isValidEvent(incoming())
         && incoming().id == existing().id
@@ -433,15 +464,15 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           isAdmin() ||
-          (isStationOperator() && existing().status != 'finalizado' && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'date', 'type', 'eventSubType', 'organizer', 'startTime', 'endTime', 'entryPriceUsd', 'clientName', 'totalRentalUsd', 'depositPaidUsd', 'status', 'openedAt', 'closedAt', 'notes', 'updatedAt']))
+          (isOperator() && existing().status != 'finalizado' && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'date', 'type', 'eventSubType', 'organizer', 'startTime', 'endTime', 'entryPriceUsd', 'clientName', 'totalRentalUsd', 'depositPaidUsd', 'status', 'openedAt', 'closedAt', 'notes', 'updatedAt']))
         );
       allow delete: if isValidId(eventId) && isAdmin();
     }
 
-    // Sales (Barra & Taquilla)
+    // Sales & Tickets (Barra & Taquilla — Admin & Operadores can bill/suspend; delete is strictly Admin only)
     match /sales/{saleId} {
       allow get: if isValidId(saleId) && isAnyStaff();
-      allow list: if isBootstrappedAdmin() || (isVerifiedUser() && userEmailLower() in resource.data.staffEmails);
+      allow list: if isBootstrappedAdmin() || (hasEmail() && userEmailLower() in resource.data.staffEmails);
       allow create: if isValidId(saleId)
         && isValidSale(incoming())
         && incoming().id == saleId
@@ -454,7 +485,7 @@ service cloud.firestore {
         )
         && (
           isAdmin() ||
-          (isStationOperator() && incoming().kind in ['taquilla', 'barra'] && hasValidStaffAccess(incoming().staffEmails))
+          (isOperator() && incoming().kind in ['taquilla', 'barra'] && hasValidStaffAccess(incoming().staffEmails))
         );
       allow update: if isValidId(saleId)
         && isValidSale(incoming())
@@ -470,16 +501,16 @@ service cloud.firestore {
             && incoming().status == 'suspended'
             && incoming().suspendReason is string && incoming().suspendReason.size() >= 5
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'suspendReason', 'suspendedAt', 'suspendedByRole', 'updatedAt'])
-            && isStationOperator()
+            && isOperator()
           )
         );
       allow delete: if isValidId(saleId) && isAdmin();
     }
 
-    // Table Orders (Managed by Mesero; closed/paid atomically by Caja or Admin)
+    // Table Orders (Mesero creates/updates open orders; Operadores & Admin close/cancel atomically; delete is Admin only)
     match /tableOrders/{orderId} {
       allow get: if isValidId(orderId) && isAnyStaff();
-      allow list: if isBootstrappedAdmin() || (isVerifiedUser() && userEmailLower() in resource.data.staffEmails);
+      allow list: if isBootstrappedAdmin() || (hasEmail() && userEmailLower() in resource.data.staffEmails);
       allow create: if isValidId(orderId)
         && isValidTableOrder(incoming())
         && incoming().id == orderId
@@ -492,7 +523,7 @@ service cloud.firestore {
         )
         && (
           isAdmin() ||
-          (isMesero() && incoming().waiterEmail == userEmailLower() && hasValidStaffAccess(incoming().staffEmails))
+          (isMesero() && hasEmail() && incoming().waiterEmail == userEmailLower() && hasValidStaffAccess(incoming().staffEmails))
         );
       allow update: if isValidId(orderId)
         && isValidTableOrder(incoming())
@@ -510,7 +541,7 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['tableName', 'items', 'subtotalUsd', 'subtotalBs', 'status', 'notes', 'updatedAt'])
           ) ||
           (
-            isStationOperator()
+            isOperator()
             && existing().status in ['open', 'ready_to_close']
             && incoming().status in ['closed', 'cancelled']
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'saleId', 'paymentMethod', 'closedByEmail', 'closedAt', 'updatedAt'])
@@ -523,10 +554,10 @@ service cloud.firestore {
       allow delete: if isValidId(orderId) && isAdmin();
     }
 
-    // Courtesies (Caja or Admin)
+    // Courtesies (Operadores or Admin)
     match /courtesies/{courtesyId} {
       allow get: if isValidId(courtesyId) && isAnyStaff();
-      allow list: if isBootstrappedAdmin() || (isVerifiedUser() && userEmailLower() in resource.data.staffEmails);
+      allow list: if isBootstrappedAdmin() || (hasEmail() && userEmailLower() in resource.data.staffEmails);
       allow create: if isValidId(courtesyId)
         && isValidCourtesy(incoming())
         && incoming().id == courtesyId
@@ -535,14 +566,14 @@ service cloud.firestore {
           exists(/databases/$(database)/documents/events/$(incoming().eventId)) ||
           existsAfter(/databases/$(database)/documents/events/$(incoming().eventId))
         )
-        && (isAdmin() || (isStationOperator() && hasValidStaffAccess(incoming().staffEmails)));
+        && (isAdmin() || (isOperator() && hasValidStaffAccess(incoming().staffEmails)));
       allow update, delete: if isValidId(courtesyId) && isAdmin();
     }
 
-    // Closed Shifts (Visible to Admin, Taquilla, Caja & Mesero when event closes)
+    // Closed Shifts (Created at shift close by Operadores or Admin; immutable except Admin)
     match /closedShifts/{shiftId} {
       allow get: if isValidId(shiftId) && isAnyStaff();
-      allow list: if isBootstrappedAdmin() || (isVerifiedUser() && userEmailLower() in resource.data.staffEmails);
+      allow list: if isBootstrappedAdmin() || (hasEmail() && userEmailLower() in resource.data.staffEmails);
       allow create: if isValidId(shiftId)
         && isValidClosedShift(incoming())
         && incoming().id == shiftId
@@ -551,14 +582,14 @@ service cloud.firestore {
           exists(/databases/$(database)/documents/events/$(incoming().eventId)) ||
           existsAfter(/databases/$(database)/documents/events/$(incoming().eventId))
         )
-        && (isAdmin() || (isStationOperator() && hasValidStaffAccess(incoming().staffEmails)));
+        && (isAdmin() || (isOperator() && hasValidStaffAccess(incoming().staffEmails)));
       allow update, delete: if isValidId(shiftId) && isAdmin();
     }
 
     // Payroll (Strictly Admin Only)
     match /payroll/{payrollId} {
       allow get: if isValidId(payrollId) && isAdmin();
-      allow list: if isBootstrappedAdmin() || (isVerifiedUser() && userEmailLower() in resource.data.adminEmails);
+      allow list: if isBootstrappedAdmin() || (hasEmail() && userEmailLower() in resource.data.adminEmails);
       allow create: if isValidId(payrollId)
         && isValidPayroll(incoming())
         && incoming().id == payrollId
@@ -567,10 +598,10 @@ service cloud.firestore {
       allow update, delete: if isValidId(payrollId) && isAdmin();
     }
 
-    // Stock Restocks & Purchase Invoices (Station operators & Admin can log and inspect inventory movements)
+    // Stock Restocks & Purchase Invoices (Operadores & Admin can log and inspect inventory movements)
     match /restocks/{restockId} {
-      allow get: if isValidId(restockId) && (isAdmin() || isStationOperator());
-      allow list: if isBootstrappedAdmin() || (isVerifiedUser() && (
+      allow get: if isValidId(restockId) && isOperator();
+      allow list: if isBootstrappedAdmin() || (hasEmail() && (
         userEmailLower() in resource.data.adminEmails ||
         ('staffEmails' in resource.data && userEmailLower() in resource.data.staffEmails)
       ));
@@ -585,9 +616,9 @@ service cloud.firestore {
         && (
           isAdmin() ||
           (
-            isStationOperator()
+            isOperator()
             && hasValidAdminAccess(incoming().adminEmails)
-            && (!('staffEmails' in incoming()) || hasValidStaffAccess(incoming().staffEmails))
+            && (!('staffEmails' in incoming()) || incoming().staffEmails == null || hasValidStaffAccess(incoming().staffEmails))
           )
         );
       allow update: if isValidId(restockId)
@@ -600,8 +631,8 @@ service cloud.firestore {
 
       // Chunked PDF Invoice Attachments (up to 2 MB PDFs)
       match /attachmentChunks/{chunkId} {
-        allow get: if isValidId(restockId) && isValidId(chunkId) && (isAdmin() || isStationOperator());
-        allow list: if isBootstrappedAdmin() || (isVerifiedUser() && (
+        allow get: if isValidId(restockId) && isValidId(chunkId) && isOperator();
+        allow list: if isBootstrappedAdmin() || (hasEmail() && (
           userEmailLower() in resource.data.adminEmails ||
           userEmailLower() in resource.data.staffEmails
         ));
@@ -617,7 +648,7 @@ service cloud.firestore {
           && (
             isAdmin() ||
             (
-              isStationOperator()
+              isOperator()
               && hasValidAdminAccess(incoming().adminEmails)
               && hasValidStaffAccess(incoming().staffEmails)
             )
@@ -635,7 +666,7 @@ service cloud.firestore {
     // Inventory Shrinkage & Breakage Losses (Mermas y Roturas)
     match /shrinkages/{shrinkageId} {
       allow get: if isValidId(shrinkageId) && isAnyStaff();
-      allow list: if isBootstrappedAdmin() || (isVerifiedUser() && (
+      allow list: if isBootstrappedAdmin() || (hasEmail() && (
         userEmailLower() in resource.data.staffEmails ||
         userEmailLower() in resource.data.adminEmails
       ));
@@ -652,6 +683,7 @@ service cloud.firestore {
           isAdmin() ||
           (
             isAnyStaff()
+            && hasEmail()
             && incoming().recordedByEmail == userEmailLower()
             && hasValidStaffAccess(incoming().staffEmails)
             && hasValidAdminAccess(incoming().adminEmails)

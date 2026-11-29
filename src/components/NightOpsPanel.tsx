@@ -245,13 +245,15 @@ export const NightOpsPanel: React.FC<NightOpsPanelProps> = ({
   const [taquillaSharedUsd2, setTaquillaSharedUsd2] = useState<string>('0.00');
   const [taquillaLastEdited, setTaquillaLastEdited] = useState<1 | 2>(1);
 
-  // Active Operational Station View (Admin, Taquilla & Caja can choose and switch between Taquilla & Barra)
+  // Active Operational Station View (Admin, Taquilla, Caja & Operador can choose and switch between Taquilla & Barra)
+  const isOperatorRole =
+    role === 'taquilla' || role === 'caja' || role === 'operador';
   const [activeStation, setActiveStation] = useState<'taquilla' | 'barra' | null>(
-    () => (role === 'taquilla' || role === 'caja' ? null : 'taquilla')
+    () => (isOperatorRole ? null : 'taquilla')
   );
 
   useEffect(() => {
-    if (role === 'taquilla' || role === 'caja') {
+    if (role === 'taquilla' || role === 'caja' || role === 'operador') {
       setActiveStation(null);
     } else if (role === 'admin') {
       setActiveStation((prev) => prev ?? 'taquilla');
