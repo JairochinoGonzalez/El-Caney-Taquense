@@ -16,6 +16,7 @@
     padding: 0;
     width: 100%;
     min-height: 100%;
+    overscroll-behavior-y: none;
     -webkit-text-size-adjust: 100%;
   }
 
@@ -40,5 +41,10 @@
 @media print {
   .no-print {
     display: none !important;
+  }
+
+  .print-scroll-reset {
+    height: auto !important;
+    overflow: visible !important;
   }
 }

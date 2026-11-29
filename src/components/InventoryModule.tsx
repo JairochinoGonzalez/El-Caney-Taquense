@@ -503,13 +503,13 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({
   return (
     <div className="space-y-6">
       {/* Action Header */}
-      <div className="bg-white border border-[#CBD5E1] shadow-xs rounded-2xl p-5 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div>
-            <h2 className="font-display font-bold text-xl text-[#0F172A]">
+      <div className="bg-white border border-[#CBD5E1] shadow-xs rounded-2xl p-4 sm:p-5 space-y-4">
+        <div className="grid grid-cols-1 xl:grid-cols-12 xl:items-center gap-4">
+          <div className="xl:col-span-5 min-w-0">
+            <h2 className="font-display font-bold text-xl text-[#0F172A] leading-snug">
               Inventario y Catálogo Predeterminado en Cava
             </h2>
-            <p className="text-sm text-slate-600 mt-0.5">
+            <p className="text-sm text-slate-600 mt-1">
               Facturas de compra en Bs. (conversión automática a $) · Precios de
               venta en $ · {products.length} productos
               {lowStockCount > 0 && (
@@ -521,28 +521,31 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="xl:col-span-7 grid grid-cols-2 lg:grid-cols-3 gap-2.5 w-full">
             <button
               type="button"
               onClick={() => handleOpenRestock()}
-              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-sm font-bold flex items-center gap-2 transition-colors whitespace-nowrap"
+              className="h-10 px-3 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap overflow-hidden"
             >
-              <PackagePlus className="w-4 h-4" />+ Recibir Mercancía
+              <PackagePlus className="w-4 h-4 shrink-0" />
+              <span className="truncate">Recibir Mercancía</span>
             </button>
             <button
               type="button"
               onClick={() => setShowShrinkageModal(true)}
-              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#EA580C] to-[#DC2626] hover:from-[#C2410C] hover:to-[#B91C1C] text-white text-sm font-bold flex items-center gap-2 transition-colors whitespace-nowrap shadow-xs"
+              title="Registrar Merma / Baja de Stock"
+              className="h-10 px-3 rounded-xl bg-gradient-to-r from-[#EA580C] to-[#DC2626] hover:from-[#C2410C] hover:to-[#B91C1C] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shadow-xs overflow-hidden"
             >
-              <AlertOctagon className="w-4 h-4" />
-              Registrar Merma / Baja de Stock
+              <AlertOctagon className="w-4 h-4 shrink-0" />
+              <span className="truncate">Merma / Baja de Stock</span>
             </button>
             <button
               type="button"
               onClick={handleOpenNewProduct}
-              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-sm font-semibold flex items-center gap-2 transition-colors whitespace-nowrap"
+              className="h-10 px-3 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap overflow-hidden"
             >
-              <Plus className="w-4 h-4" />+ Nuevo Producto
+              <Plus className="w-4 h-4 shrink-0" />
+              <span className="truncate">Nuevo Producto</span>
             </button>
             <button
               type="button"
@@ -552,18 +555,20 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({
                   block: 'start',
                 })
               }
-              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-blue-50 border border-blue-200 hover:bg-blue-100 text-[#1D4ED8] text-sm font-bold flex items-center gap-2 transition-colors whitespace-nowrap"
+              className="h-10 px-3 rounded-xl bg-blue-50 border border-blue-200 hover:bg-blue-100 text-[#1D4ED8] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap overflow-hidden"
             >
-              <History className="w-4 h-4" />
-              Historial y Facturas ({restocks.length})
+              <History className="w-4 h-4 shrink-0" />
+              <span className="truncate">
+                Historial y Facturas ({restocks.length})
+              </span>
             </button>
             <button
               type="button"
               onClick={() => setShowStockReportModal(true)}
-              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-50 border border-[#CBD5E1] hover:bg-slate-100 text-[#0F172A] text-sm font-semibold flex items-center gap-2 transition-colors whitespace-nowrap"
+              className="h-10 px-3 rounded-xl bg-slate-50 border border-[#CBD5E1] hover:bg-slate-100 text-[#0F172A] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap overflow-hidden col-span-2 lg:col-span-1"
             >
-              <ClipboardList className="w-4 h-4 text-[#1D4ED8]" />
-              Reporte de Stock Actual
+              <ClipboardList className="w-4 h-4 text-[#1D4ED8] shrink-0" />
+              <span className="truncate">Reporte de Stock Actual</span>
             </button>
           </div>
         </div>
@@ -633,8 +638,8 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({
       </div>
 
       {/* Filters */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 p-1 bg-white border border-[#CBD5E1] shadow-xs rounded-xl overflow-x-auto">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 min-w-0">
+        <div className="flex items-center gap-1 p-1 bg-white border border-[#CBD5E1] shadow-xs rounded-xl overflow-x-auto whitespace-nowrap min-w-0 max-w-full [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {(
             [
               ['all', 'Todos'],
@@ -648,7 +653,7 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({
               key={val}
               type="button"
               onClick={() => setCategoryFilter(val)}
-              className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              className={`h-9 px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 categoryFilter === val
                   ? 'bg-[#0F172A] text-white'
                   : 'text-slate-600 hover:text-[#0F172A] hover:bg-slate-100'
@@ -659,14 +664,14 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({
           ))}
         </div>
 
-        <div className="relative w-full sm:w-72">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+        <div className="relative w-full md:w-56 lg:w-60 xl:w-72 shrink-0">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Buscar bebida o presentación..."
-            className="w-full min-h-[42px] pl-10 pr-4 py-2 bg-white border border-[#CBD5E1] shadow-xs rounded-xl text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+            className="w-full h-11 pl-10 pr-3.5 py-2 bg-white border border-[#CBD5E1] shadow-xs rounded-xl text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
           />
         </div>
       </div>

@@ -1174,92 +1174,109 @@ export const NightOpsPanel: React.FC<NightOpsPanelProps> = ({
         </div>
       )}
 
-      {/* Active Fiesta Command Header (Dollar primary + Bs miniature) */}
-      <div className="bg-white border border-[#CBD5E1] shadow-xs rounded-2xl p-5 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
-        <div className="min-w-0 flex-1">
-          <div className="text-xs font-bold uppercase tracking-wider text-[#059669]">
-            {role === 'mesero'
-              ? `Estación Mesero · ${userName}`
-              : isInternalParty
-                ? 'Evento Interno Encendido · Taquilla y Facturación Barra'
-                : `Evento Privado Encendido · ${activeParty.eventSubType || 'Alquiler Completo'}`}
+      {/* Active Fiesta Command Header — Symmetric 2-Row Horizontal Grid */}
+      <div className="bg-white border border-[#CBD5E1] shadow-xs rounded-2xl p-4 sm:p-5 space-y-4">
+        {/* Top Row: Status + Title Left | Action Buttons Aligned Horizontally Right */}
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3.5">
+          <div className="min-w-0 flex-1">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[#059669] truncate">
+              {role === 'mesero'
+                ? `Estación Mesero · ${userName}`
+                : isInternalParty
+                  ? 'Evento Interno Encendido'
+                  : `Evento Privado Encendido · ${activeParty.eventSubType || 'Alquiler Completo'}`}
+            </div>
+            <h2 className="font-display font-bold text-xl sm:text-2xl text-[#0F172A] leading-tight mt-0.5 truncate">
+              {activeParty.name}
+            </h2>
           </div>
-          <h2 className="font-display font-bold text-2xl text-[#0F172A] mt-0.5 break-words">
-            {activeParty.name}
-          </h2>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-slate-600 mt-1.5 tabular-nums">
-            <span>
-              Apertura:{' '}
-              <strong className="tabular-nums text-[#0F172A]">
-                {activeParty.openedAt ? formatTime(activeParty.openedAt) : 'Hoy'}
-              </strong>
-            </span>
-            {role !== 'mesero' && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span>
-                  Recaudado:{' '}
-                  <strong className="tabular-nums text-base text-[#059669]">
-                    {formatUsd(totalNightUsd)}
-                  </strong>{' '}
-                  <span className="tabular-nums text-[11px] text-slate-500">
-                    ({formatBs(totalNightBs)})
-                  </span>
-                </span>
-              </>
-            )}
-            {isInternalParty && role !== 'mesero' && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span>
-                  Aforo Taquilla:{' '}
-                  <strong className="tabular-nums text-[#0F172A]">
-                    {confirmedAttendees} personas
-                  </strong>
-                </span>
-              </>
-            )}
-            {partyShrinkageUnits > 0 && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="text-[#C2410C] font-semibold">
-                  Mermas:{' '}
-                  <strong className="tabular-nums">
-                    {partyShrinkageUnits} unid.
-                  </strong>
-                  {role === 'admin' && (
-                    <span className="tabular-nums">
-                      {' '}
-                      (-{formatUsd(partyShrinkageLossUsd)})
-                    </span>
-                  )}
-                </span>
-              </>
-            )}
-          </div>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowShrinkageModal(true)}
-            className="min-h-[46px] sm:min-h-[50px] px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#EA580C] to-[#DC2626] hover:from-[#C2410C] hover:to-[#B91C1C] text-white font-display font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors shadow-xs whitespace-nowrap"
-          >
-            <AlertOctagon className="w-4 h-4 shrink-0" />
-            Registrar Merma / Rotura
-          </button>
-
-          {role !== 'mesero' && (
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 shrink-0">
             <button
               type="button"
-              onClick={() => setShowCloseConfirm(true)}
-              className="min-h-[46px] sm:min-h-[50px] px-4 sm:px-5 py-2.5 rounded-xl bg-[#EF4444] hover:bg-red-600 text-white font-display font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+              onClick={() => setShowShrinkageModal(true)}
+              className="h-11 px-3.5 sm:px-4 rounded-xl bg-gradient-to-r from-[#EA580C] to-[#DC2626] hover:from-[#C2410C] hover:to-[#B91C1C] text-white font-display font-bold text-xs sm:text-[13px] flex items-center justify-center gap-1.5 transition-colors shadow-xs whitespace-nowrap shrink-0 flex-1 sm:flex-initial"
             >
-              <PowerOff className="w-4 h-4 shrink-0" />
-              CERRAR FIESTA Y HACER CIERRE DE CAJA
+              <AlertOctagon className="w-4 h-4 shrink-0" />
+              <span>Registrar Merma / Rotura</span>
             </button>
-          )}
+
+            {role !== 'mesero' && (
+              <button
+                type="button"
+                onClick={() => setShowCloseConfirm(true)}
+                className="h-11 px-3.5 sm:px-4 rounded-xl bg-[#EF4444] hover:bg-red-600 text-white font-display font-bold text-xs sm:text-[13px] flex items-center justify-center gap-1.5 transition-colors shadow-xs whitespace-nowrap shrink-0 flex-1 sm:flex-initial"
+              >
+                <PowerOff className="w-4 h-4 shrink-0" />
+                <span>CERRAR FIESTA Y HACER CIERRE DE CAJA</span>
+              </button>
+            )}
+          </div>
         </div>
+
+        {/* Bottom Row: Horizontal KPIs in 3 Equal Columns */}
+        {role !== 'mesero' ? (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 pt-3.5 border-t border-slate-100">
+            <div className="bg-[#F8FAFC] border border-slate-200/80 rounded-xl px-4 py-3 flex flex-col justify-center min-w-0">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                Apertura
+              </div>
+              <div className="font-display font-bold text-lg text-[#0F172A] tabular-nums mt-0.5 truncate">
+                {activeParty.openedAt ? formatTime(activeParty.openedAt) : 'Hoy'}
+              </div>
+              {partyShrinkageUnits > 0 && (
+                <div className="text-[11px] font-semibold text-[#C2410C] tabular-nums mt-0.5 truncate">
+                  Mermas: {partyShrinkageUnits} unid.
+                  {role === 'admin' && ` (-${formatUsd(partyShrinkageLossUsd)})`}
+                </div>
+              )}
+            </div>
+
+            <div className="bg-[#F8FAFC] border border-slate-200/80 rounded-xl px-4 py-3 flex flex-col justify-center min-w-0">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                Recaudado
+              </div>
+              <div className="flex items-baseline gap-2 flex-wrap mt-0.5">
+                <span className="font-display font-extrabold text-lg text-[#059669] tabular-nums">
+                  {formatUsd(totalNightUsd)}
+                </span>
+                <span className="text-xs font-medium text-slate-500 tabular-nums">
+                  {formatBs(totalNightBs)}
+                </span>
+              </div>
+            </div>
+
+            <div className="bg-[#F8FAFC] border border-slate-200/80 rounded-xl px-4 py-3 flex flex-col justify-center min-w-0">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                {isInternalParty ? 'Aforo Taquilla' : 'Modalidad'}
+              </div>
+              <div className="font-display font-bold text-lg text-[#0F172A] tabular-nums mt-0.5 truncate">
+                {isInternalParty
+                  ? `${confirmedAttendees} personas`
+                  : activeParty.eventSubType || 'Evento Privado'}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3.5 border-t border-slate-100">
+            <div className="bg-[#F8FAFC] border border-slate-200/80 rounded-xl px-4 py-3 flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Apertura
+              </span>
+              <strong className="font-display font-bold text-base text-[#0F172A] tabular-nums">
+                {activeParty.openedAt ? formatTime(activeParty.openedAt) : 'Hoy'}
+              </strong>
+            </div>
+            <div className="bg-[#F8FAFC] border border-slate-200/80 rounded-xl px-4 py-3 flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Mermas Registradas
+              </span>
+              <strong className="font-display font-bold text-base text-[#C2410C] tabular-nums">
+                {partyShrinkageUnits} unid.
+              </strong>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Station Selector: Admin, Taquilla & Caja share the exact same operational view and can choose which station to use */}

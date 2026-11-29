@@ -1,4 +1,4 @@
-const CACHE_NAME = 'el-caney-shell-v3';
+const CACHE_NAME = 'el-caney-shell-v4';
 const STATIC_ASSETS = [
   '/manifest.json',
   '/logo.png',

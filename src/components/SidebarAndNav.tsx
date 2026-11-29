@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Beer,
@@ -30,6 +30,7 @@ interface SidebarAndNavProps {
   bcvState: BcvRateState;
   onRefreshBcv: () => void;
   onSignOut: () => void;
+  children?: React.ReactNode;
 }
 
 export const SidebarAndNav: React.FC<SidebarAndNavProps> = ({
@@ -45,7 +46,15 @@ export const SidebarAndNav: React.FC<SidebarAndNavProps> = ({
   bcvState,
   onRefreshBcv,
   onSignOut,
+  children,
 }) => {
+  const mainScrollRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (mainScrollRef.current) {
+      mainScrollRef.current.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, [activeSection]);
   const opLabel =
     effectiveRole === 'mesero' ? 'Mesas y Pedidos' : 'Operación Nocturna';
   const opShortLabel = effectiveRole === 'mesero' ? 'Mesas' : 'Operación';
@@ -115,9 +124,9 @@ export const SidebarAndNav: React.FC<SidebarAndNavProps> = ({
             : 'Caja / Barra';
 
   return (
-    <>
+    <div className="flex flex-1 min-h-0 w-full max-w-full overflow-hidden print-scroll-reset">
       {/* Fixed Left Sidebar for iPad Landscape & Desktop */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 lg:left-0 bg-white border-r border-[#CBD5E1] z-30">
+      <aside className="no-print hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 h-full bg-white border-r border-[#CBD5E1] z-30 overflow-hidden">
         <div className="px-5 py-5 border-b border-[#CBD5E1]">
           <div className="flex items-center gap-3">
             <img
@@ -244,9 +253,11 @@ export const SidebarAndNav: React.FC<SidebarAndNavProps> = ({
         </div>
       </aside>
 
-      {/* Top Bar (All Viewports) */}
-      <header className="sticky top-0 z-20 w-full max-w-full lg:pl-64 bg-white border-b border-[#CBD5E1] pt-[env(safe-area-inset-top,0px)]">
-        <div className="w-full max-w-full px-3 sm:px-6 py-2.5 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5">
+      {/* Right Workspace Column: Sticky Top Header + Sole Inner Scrollable Viewport */}
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden print-scroll-reset">
+        {/* Top Bar (100% Fixed / Sticky for All Roles & Viewports) */}
+        <header className="no-print sticky top-0 z-30 shrink-0 w-full max-w-full bg-white border-b border-[#CBD5E1] pt-[env(safe-area-inset-top,0px)] shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+          <div className="w-full max-w-full px-3 sm:px-6 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
           {/* Row 1: Brand/Section Context + Mobile Utility Actions */}
           <div className="flex items-center justify-between gap-2 w-full sm:w-auto sm:flex-1 min-w-0">
             <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
@@ -402,8 +413,17 @@ export const SidebarAndNav: React.FC<SidebarAndNavProps> = ({
               <LogOut className="w-4 h-4" />
             </button>
           </div>
-        </div>
-      </header>
+          </div>
+        </header>
+
+        {/* Sole Vertical Scroll Area */}
+        <main
+          ref={mainScrollRef}
+          className="flex-1 min-h-0 w-full max-w-full overflow-y-auto overflow-x-hidden overscroll-contain [-webkit-overflow-scrolling:touch] pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] lg:pb-10 print-scroll-reset"
+        >
+          {children}
+        </main>
+      </div>
 
       {/* Mobile / Tablet Portrait Bottom Navigation Bar (Portaled outside #root so no container overflow/transform can break position:fixed on iPadOS Safari) */}
       {typeof document !== 'undefined' &&
@@ -450,6 +470,6 @@ export const SidebarAndNav: React.FC<SidebarAndNavProps> = ({
           </nav>,
           document.getElementById('bottom-nav-root') ?? document.body
         )}
-    </>
+    </div>
   );
 };

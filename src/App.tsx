@@ -2330,7 +2330,7 @@ function MainApp() {
   }
 
   return (
-    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#E2E8F0] text-[#0F172A]">
+    <div className="h-screen supports-[height:100dvh]:h-[100dvh] w-full max-w-full overflow-hidden flex flex-col bg-[#E2E8F0] text-[#0F172A] print-scroll-reset">
       <SidebarAndNav
         actualRole={actualRole}
         effectiveRole={effectiveRole}
@@ -2347,10 +2347,8 @@ function MainApp() {
         bcvState={bcvState}
         onRefreshBcv={refreshBcv}
         onSignOut={handleSignOut}
-      />
-
-      <main className="w-full max-w-full overflow-x-clip lg:pl-64 pb-[calc(7.5rem+env(safe-area-inset-bottom,0px))] lg:pb-10">
-        <div className="w-full max-w-7xl mx-auto p-3.5 sm:p-6 min-w-0">
+      >
+        <div className="w-full max-w-7xl mx-auto p-3.5 sm:p-5 lg:p-6 min-w-0">
           {(activeSection === 'operacion' || effectiveRole === 'mesero') && (
             <NightOpsPanel
               role={effectiveRole}
@@ -2449,7 +2447,7 @@ function MainApp() {
             />
           )}
         </div>
-      </main>
+      </SidebarAndNav>
 
       {recentClosedShift && (
         <ClosingReportModal

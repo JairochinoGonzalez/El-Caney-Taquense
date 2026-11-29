@@ -355,8 +355,8 @@ export const FinancePayrollModule: React.FC<FinancePayrollModuleProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full lg:w-auto min-w-0">
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 p-1 bg-[#F8FAFC] border border-[#CBD5E1] shadow-xs rounded-xl w-full sm:w-auto">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full lg:w-auto min-w-0 shrink-0">
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 xl:inline-flex gap-1.5 p-1 bg-[#F8FAFC] border border-[#CBD5E1] shadow-xs rounded-xl w-full lg:w-auto">
             {(
               [
                 ['today', 'Hoy'],
@@ -369,10 +369,10 @@ export const FinancePayrollModule: React.FC<FinancePayrollModuleProps> = ({
                 key={preset}
                 type="button"
                 onClick={() => setRangePreset(preset)}
-                className={`min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors text-center leading-tight flex items-center justify-center ${
+                className={`h-9 px-3 rounded-lg text-xs font-semibold transition-colors text-center whitespace-nowrap flex items-center justify-center ${
                   rangePreset === preset
-                    ? 'bg-[#1D4ED8] text-white'
-                    : 'text-slate-600 hover:text-[#0F172A]'
+                    ? 'bg-[#1D4ED8] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-[#0F172A] hover:bg-white'
                 }`}
               >
                 {label}
@@ -401,20 +401,20 @@ export const FinancePayrollModule: React.FC<FinancePayrollModuleProps> = ({
       </div>
 
       {/* BCV Silent Exchange Margin Configurator (Locked when Fiesta is Active) */}
-      <div className="bg-white border border-[#CBD5E1] shadow-xs rounded-2xl p-5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div className="space-y-1 max-w-2xl">
+      <div className="bg-white border border-[#CBD5E1] shadow-xs rounded-2xl p-4 sm:p-5">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+          <div className="lg:col-span-7 space-y-2 min-w-0">
             <div className="flex items-center gap-2">
               {isBufferLocked ? (
-                <Lock className="w-4 h-4 text-[#EF4444]" />
+                <Lock className="w-4 h-4 text-[#EF4444] shrink-0" />
               ) : (
-                <Unlock className="w-4 h-4 text-[#10B981]" />
+                <Unlock className="w-4 h-4 text-[#10B981] shrink-0" />
               )}
-              <h3 className="font-display font-bold text-base text-[#0F172A]">
+              <h3 className="font-display font-bold text-base text-[#0F172A] leading-snug">
                 Ajuste Cambiario Silencioso Pre-Fiesta (Sobre Tasa BCV)
               </h3>
             </div>
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-slate-600 leading-relaxed">
               Suma un margen opcional en Bolívares por cada dólar sobre la tasa
               oficial BCV (
               <span className="tabular-nums font-bold text-[#1D4ED8]">
@@ -424,7 +424,7 @@ export const FinancePayrollModule: React.FC<FinancePayrollModuleProps> = ({
               mostrar recargos al cliente ni al cajero.
             </p>
             {isBufferLocked && (
-              <p className="text-xs font-semibold text-[#EF4444] pt-1">
+              <p className="text-xs font-semibold text-[#DC2626] bg-red-50/80 border border-red-200/80 rounded-xl px-3 py-2 leading-snug">
                 Candado activo: hay una fiesta en curso ({activeParty?.name}).
                 Este ajuste solo puede modificarse ANTES de encender la fiesta,
                 hasta que se haga el cierre de caja.
@@ -434,10 +434,10 @@ export const FinancePayrollModule: React.FC<FinancePayrollModuleProps> = ({
 
           <form
             onSubmit={handleApplyBuffer}
-            className="flex flex-wrap items-end gap-3 lg:shrink-0 w-full lg:w-auto"
+            className="lg:col-span-5 grid grid-cols-2 gap-2.5 min-w-0 bg-[#F8FAFC] border border-slate-200/80 rounded-xl p-3.5"
           >
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
+            <div className="min-w-0">
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1 truncate">
                 Extra sobre BCV (Bs./$)
               </label>
               <input
@@ -447,7 +447,7 @@ export const FinancePayrollModule: React.FC<FinancePayrollModuleProps> = ({
                 disabled={isBufferLocked}
                 value={bufferDraft}
                 onChange={(e) => setBufferDraft(e.target.value)}
-                className={`w-36 min-h-[44px] px-3.5 py-2 border rounded-xl font-bold text-base tabular-nums ${
+                className={`w-full h-11 px-3 border rounded-xl font-bold text-sm sm:text-base tabular-nums ${
                   isBufferLocked
                     ? 'bg-slate-100 border-slate-200 text-slate-500 cursor-not-allowed'
                     : 'bg-white border-[#CBD5E1] shadow-xs text-[#0F172A]'
@@ -455,11 +455,11 @@ export const FinancePayrollModule: React.FC<FinancePayrollModuleProps> = ({
               />
             </div>
 
-            <div className="px-4 py-2 rounded-xl bg-blue-50 border border-blue-200">
-              <div className="text-[11px] font-semibold text-[#1D4ED8]">
+            <div className="min-w-0 flex flex-col justify-end">
+              <div className="text-[11px] font-semibold text-[#1D4ED8] mb-1 truncate">
                 Tasa Interna en Caja
               </div>
-              <div className="font-extrabold text-base text-[#0F172A] tabular-nums">
+              <div className="h-11 px-3 rounded-xl bg-blue-50 border border-blue-200 flex items-center font-extrabold text-sm sm:text-base text-[#0F172A] tabular-nums truncate">
                 {formatBs(bcvState.officialRate + exchangeBufferBs)}/$
               </div>
             </div>
@@ -467,10 +467,10 @@ export const FinancePayrollModule: React.FC<FinancePayrollModuleProps> = ({
             <button
               type="submit"
               disabled={isBufferLocked}
-              className={`min-h-[44px] px-4 py-2 rounded-xl text-sm font-bold transition-colors ${
+              className={`col-span-2 h-10 px-4 rounded-xl text-sm font-bold transition-colors whitespace-nowrap ${
                 isBufferLocked
                   ? 'bg-slate-200 text-slate-500 cursor-not-allowed'
-                  : 'bg-[#1D4ED8] hover:bg-blue-800 text-white'
+                  : 'bg-[#1D4ED8] hover:bg-blue-800 text-white shadow-xs'
               }`}
             >
               Aplicar Ajuste
