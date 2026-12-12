@@ -2301,6 +2301,101 @@ function MainApp() {
     }
   };
 
+  // --- Production Reset (Admin Only: wipes Inventory, Movements, Shrinkages, Events, Sales, Table Orders, Courtesies & Closed Shifts) ---
+  // Preserves: staffUsers, users, appConfig (BCV buffer & permissions), payroll
+  const handleResetProductionData = async (): Promise<{
+    deletedDocs: number;
+    collectionsCleared: string[];
+  }> => {
+    if (actualRole !== 'admin' || !authorizedAccount) {
+      throw new Error('Solo el Administrador puede vaciar inventario y eventos.');
+    }
+
+    const callerEmail = authorizedAccount.email.trim().toLowerCase();
+    const isBootstrapCaller = callerEmail === BOOTSTRAP_ADMIN_EMAIL;
+    const refsToDelete = new Map<string, ReturnType<typeof doc>>();
+
+    const addRef = (ref: ReturnType<typeof doc>) => {
+      refsToDelete.set(ref.path, ref);
+    };
+
+    try {
+      // 1. Restocks + nested attachmentChunks subcollections
+      const restockSnap = await getDocs(
+        isBootstrapCaller
+          ? collection(db, 'restocks')
+          : query(
+              collection(db, 'restocks'),
+              where('adminEmails', 'array-contains', callerEmail)
+            )
+      );
+
+      for (const restockDoc of restockSnap.docs) {
+        const chunksSnap = await getDocs(
+          isBootstrapCaller
+            ? collection(db, 'restocks', restockDoc.id, 'attachmentChunks')
+            : query(
+                collection(db, 'restocks', restockDoc.id, 'attachmentChunks'),
+                where('adminEmails', 'array-contains', callerEmail)
+              )
+        );
+        chunksSnap.docs.forEach((chunkDoc) => addRef(chunkDoc.ref));
+        addRef(restockDoc.ref);
+      }
+
+      // 2. Operational collections (Inventory, Shrinkages, Events, Sales, Table Orders, Courtesies, Closed Shifts)
+      const staffScopedCollections = [
+        'products',
+        'shrinkages',
+        'events',
+        'sales',
+        'tableOrders',
+        'courtesies',
+        'closedShifts',
+      ] as const;
+
+      for (const colName of staffScopedCollections) {
+        const snap = await getDocs(
+          isBootstrapCaller
+            ? collection(db, colName)
+            : query(
+                collection(db, colName),
+                where('staffEmails', 'array-contains', callerEmail)
+              )
+        );
+        snap.docs.forEach((d) => addRef(d.ref));
+      }
+
+      // Commit deletions in chunks of 400 (Firestore batch limit is 500)
+      const allRefs = Array.from(refsToDelete.values());
+      for (let i = 0; i < allRefs.length; i += 400) {
+        const chunk = allRefs.slice(i, i + 400);
+        const batch = writeBatch(db);
+        chunk.forEach((ref) => batch.delete(ref));
+        await batch.commit();
+      }
+
+      setRecentClosedShift(null);
+
+      return {
+        deletedDocs: allRefs.length,
+        collectionsCleared: [
+          'products',
+          'restocks',
+          'shrinkages',
+          'events',
+          'sales',
+          'tableOrders',
+          'courtesies',
+          'closedShifts',
+        ],
+      };
+    } catch (err) {
+      reportError(err, OperationType.DELETE, 'production-reset');
+      throw err;
+    }
+  };
+
   // --- Auth Gate ---
   if (authLoading || !firebaseUser || !authorizedAccount) {
     return (
@@ -2444,6 +2539,17 @@ function MainApp() {
               onSaveUserQuickPin={handleSaveUserQuickPin}
               previewRole={previewRole}
               onChangePreviewRole={handlePreviewRoleChange}
+              operationalCounts={{
+                products: products.length,
+                restocks: restocks.length,
+                shrinkages: shrinkages.length,
+                events: events.length,
+                sales: sales.length,
+                tableOrders: tableOrders.length,
+                courtesies: courtesies.length,
+                closedShifts: closedShifts.length,
+              }}
+              onResetProductionData={handleResetProductionData}
             />
           )}
         </div>

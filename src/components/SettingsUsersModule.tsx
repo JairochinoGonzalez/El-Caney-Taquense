@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  AlertTriangle,
   ArrowRightLeft,
   Beer,
   CheckCircle2,
@@ -55,6 +56,20 @@ interface SettingsUsersModuleProps {
   ) => Promise<void>;
   previewRole: UserRole;
   onChangePreviewRole: (role: UserRole) => void;
+  operationalCounts: {
+    products: number;
+    restocks: number;
+    shrinkages: number;
+    events: number;
+    sales: number;
+    tableOrders: number;
+    courtesies: number;
+    closedShifts: number;
+  };
+  onResetProductionData: () => Promise<{
+    deletedDocs: number;
+    collectionsCleared: string[];
+  }>;
 }
 
 export const SettingsUsersModule: React.FC<SettingsUsersModuleProps> = ({
@@ -70,6 +85,8 @@ export const SettingsUsersModule: React.FC<SettingsUsersModuleProps> = ({
   onSaveUserQuickPin,
   previewRole,
   onChangePreviewRole,
+  operationalCounts,
+  onResetProductionData,
 }) => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -82,6 +99,12 @@ export const SettingsUsersModule: React.FC<SettingsUsersModuleProps> = ({
   const [confirmDelete, setConfirmDelete] = useState<StaffUserAccount | null>(
     null
   );
+
+  // Production Reset Modal state
+  const [showResetModal, setShowResetModal] = useState(false);
+  const [resetConfirmText, setResetConfirmText] = useState('');
+  const [resettingData, setResettingData] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
 
   // Inline PIN visibility toggles per user row
   const [revealedPinIds, setRevealedPinIds] = useState<Record<string, boolean>>(
@@ -115,6 +138,44 @@ export const SettingsUsersModule: React.FC<SettingsUsersModuleProps> = ({
   const [showMyPass, setShowMyPass] = useState(false);
   const [savingMyPass, setSavingMyPass] = useState(false);
   const [myPassError, setMyPassError] = useState<string | null>(null);
+
+  const totalOperationalRecords =
+    operationalCounts.products +
+    operationalCounts.restocks +
+    operationalCounts.shrinkages +
+    operationalCounts.events +
+    operationalCounts.sales +
+    operationalCounts.tableOrders +
+    operationalCounts.courtesies +
+    operationalCounts.closedShifts;
+
+  const handleConfirmProductionReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (resetConfirmText.trim().toUpperCase() !== 'VACIAR') {
+      setResetError('Escribe exactamente VACIAR para confirmar.');
+      return;
+    }
+    setResetError(null);
+    setResettingData(true);
+    try {
+      const result = await onResetProductionData();
+      setShowResetModal(false);
+      setResetConfirmText('');
+      showFlash(
+        result.deletedDocs > 0
+          ? `Base operativa puesta en cero (${result.deletedDocs} registros eliminados). Usuarios, roles y tasa BCV permanecen intactos.`
+          : 'El inventario, eventos y cierres ya estaban en cero.'
+      );
+    } catch (err: unknown) {
+      setResetError(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo completar el vaciado de datos.'
+      );
+    } finally {
+      setResettingData(false);
+    }
+  };
 
   const normalizedPrimaryEmail = primaryAdminEmail.trim().toLowerCase();
   const normalizedCurrentEmail = currentUserEmail.trim().toLowerCase();
@@ -1097,6 +1158,36 @@ export const SettingsUsersModule: React.FC<SettingsUsersModuleProps> = ({
         </div>
       </form>
 
+      {/* Production Reset Card (Admin Only) */}
+      <div className="bg-white border border-red-200 shadow-xs rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-1.5 max-w-2xl">
+          <div className="flex items-center gap-2 text-sm font-display font-bold text-[#991B1B]">
+            <AlertTriangle className="w-4 h-4 text-[#DC2626] shrink-0" />
+            <span>Puesta en Cero para Producción (Vaciar Inventario y Eventos)</span>
+          </div>
+          <p className="text-xs text-slate-600 leading-relaxed">
+            Elimina permanentemente de Firestore los registros de{' '}
+            <strong className="text-[#0F172A]">
+              Inventario ({operationalCounts.products}), Movimientos/Facturas ({operationalCounts.restocks}), Mermas ({operationalCounts.shrinkages}), Eventos ({operationalCounts.events}), Ventas ({operationalCounts.sales}), Mesas ({operationalCounts.tableOrders}), Cortesías ({operationalCounts.courtesies}) y Cierres de Turno ({operationalCounts.closedShifts})
+            </strong>
+            . Mantiene 100% intactos los usuarios, roles/permisos, configuración de tasa BCV y nómina.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setResetConfirmText('');
+            setResetError(null);
+            setShowResetModal(true);
+          }}
+          className="h-11 px-4 rounded-xl bg-[#DC2626] hover:bg-red-700 text-white font-display font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0"
+        >
+          <Trash2 className="w-4 h-4 shrink-0" />
+          Vaciar Inventario y Eventos ({totalOperationalRecords})
+        </button>
+      </div>
+
       {/* Per-User Clave / Acceso Modal (Password Reset Link + 4-Digit Quick PIN) */}
       {passwordTarget && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
@@ -1349,6 +1440,91 @@ export const SettingsUsersModule: React.FC<SettingsUsersModuleProps> = ({
               </button>
             </div>
           </div>
+        </div>
+      )}
+      {/* Confirm Production Reset Modal */}
+      {showResetModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleConfirmProductionReset}
+            className="bg-white w-full max-w-md rounded-2xl border border-red-200 shadow-2xl overflow-hidden"
+          >
+            <div className="px-5 py-4 bg-[#991B1B] text-white flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <AlertTriangle className="w-5 h-5 text-amber-300 shrink-0" />
+                <h3 className="font-display font-bold text-base">
+                  Vaciar Inventario y Eventos
+                </h3>
+              </div>
+              <button
+                type="button"
+                disabled={resettingData}
+                onClick={() => setShowResetModal(false)}
+                aria-label="Cerrar ventana"
+                className="text-red-100 hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Esta acción dejará la operación en cero en Firestore para arrancar en producción. Se eliminarán{' '}
+                <strong className="text-[#0F172A] tabular-nums">
+                  {totalOperationalRecords} registros
+                </strong>{' '}
+                (inventario, entradas/facturas, mermas, eventos, ventas, pedidos de mesas, cortesías y cierres de turno).
+              </p>
+
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 space-y-1">
+                <div className="font-bold">Se mantiene intacto:</div>
+                <div>
+                  Usuarios y roles ({staffUsers.length}), PINs rápidos, configuración de tasa BCV y nómina.
+                </div>
+              </div>
+
+              {resetError && (
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700">
+                  {resetError}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Escribe <span className="text-[#DC2626]">VACIAR</span> para confirmar:
+                </label>
+                <input
+                  type="text"
+                  autoComplete="off"
+                  value={resetConfirmText}
+                  onChange={(e) => setResetConfirmText(e.target.value)}
+                  placeholder="VACIAR"
+                  className="w-full min-h-[44px] px-3.5 py-2 border border-[#CBD5E1] rounded-xl text-sm font-bold uppercase tracking-wider"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2.5 pt-1">
+                <button
+                  type="button"
+                  disabled={resettingData}
+                  onClick={() => setShowResetModal(false)}
+                  className="min-h-[42px] px-4 rounded-xl border border-[#CBD5E1] bg-white text-sm font-semibold text-slate-700"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={
+                    resettingData ||
+                    resetConfirmText.trim().toUpperCase() !== 'VACIAR'
+                  }
+                  className="min-h-[42px] px-4 rounded-xl bg-[#DC2626] hover:bg-red-700 disabled:opacity-50 text-white text-sm font-bold transition-colors"
+                >
+                  {resettingData ? 'Vaciando Firestore...' : 'Confirmar y Dejar en Cero'}
+                </button>
+              </div>
+            </div>
+          </form>
         </div>
       )}
     </div>
