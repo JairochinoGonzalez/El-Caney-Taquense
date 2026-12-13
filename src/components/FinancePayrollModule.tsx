@@ -94,7 +94,7 @@ export const FinancePayrollModule: React.FC<FinancePayrollModuleProps> = ({
   const [customEnd, setCustomEnd] = useState<string>(todayIso);
 
   const [bufferDraft, setBufferDraft] = useState<string>(
-    exchangeBufferBs.toFixed(2)
+    String(exchangeBufferBs)
   );
 
   // Payroll Form
@@ -314,8 +314,10 @@ export const FinancePayrollModule: React.FC<FinancePayrollModuleProps> = ({
   const handleApplyBuffer = (e: React.FormEvent) => {
     e.preventDefault();
     if (isBufferLocked) return;
-    const val = Math.max(0, parseFloat(bufferDraft) || 0);
-    onChangeExchangeBuffer(Number(val.toFixed(2)));
+    const normalized = bufferDraft.replace(',', '.').trim();
+    const parsed = parseFloat(normalized);
+    const val = Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
+    onChangeExchangeBuffer(val);
   };
 
   const handleAddPayrollSubmit = (e: React.FormEvent) => {
@@ -442,7 +444,8 @@ export const FinancePayrollModule: React.FC<FinancePayrollModuleProps> = ({
               </label>
               <input
                 type="number"
-                step="0.5"
+                step="any"
+                inputMode="decimal"
                 min="0"
                 disabled={isBufferLocked}
                 value={bufferDraft}
